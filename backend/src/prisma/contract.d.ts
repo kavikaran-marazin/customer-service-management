@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'33eaeb690fb25599df9b001d0354ee29f49786ee9566c2c36de711a552ebb684'>;
+  StorageHashBase<'06a1a52d7258cecd9ea5059e59c37ab7b294c1bdd47f1210f8cc18089a9d7560'>;
 export type ExecutionHash =
   ExecutionHashBase<'755151aa62565d4b5fe682246d4d85e2ea005a1f30733da1760a63ce53d49c5b'>;
 export type ProfileHash =
@@ -783,6 +783,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'Request_assigned_staff_status_idx_2e1eda85';
+                  readonly prefix: 'Request_assigned_staff_status_idx';
+                  readonly columns: readonly ['assigned_staff_id', 'status'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'Request_created_by_staff_id_idx_5f13f382';
                   readonly prefix: 'Request_created_by_staff_id_idx';
                   readonly columns: readonly ['created_by_staff_id'];
@@ -798,6 +804,12 @@ type ContractBase = Omit<
                   readonly name: 'Request_location_id_customer_id_idx_332f7511';
                   readonly prefix: 'Request_location_id_customer_id_idx';
                   readonly columns: readonly ['location_id', 'customer_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Request_status_due_at_idx_4934f71d';
+                  readonly prefix: 'Request_status_due_at_idx';
+                  readonly columns: readonly ['status', 'due_at'];
                   readonly unique: false;
                 },
               ];
