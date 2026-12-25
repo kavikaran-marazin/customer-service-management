@@ -134,6 +134,8 @@ model Request {
   assigned_to         Staff?          @relation("RequestAssignee", fields: [assigned_staff_id], references: [staff_id])
 
   events              RequestEvent[]
+
+  @@check(expression: sql`(priority = 'URGENT' AND sla_hours = 4) OR (priority = 'NORMAL' AND sla_hours = 24) OR (priority = 'LOW' AND sla_hours = 72)`, name: "request_priority_sla_check")
 }
 
 model RequestEvent {
