@@ -1,52 +1,49 @@
 // use prisma-8
-
 capabilities {
   +postgres18
   +postgresDriver
 }
 
 model User {
-  user_id      Int      @id @default(autoincrement())
-  email        String   @unique
+  user_id       Int                @id @default(autoincrement())
+  email         String             @unique
   password_hash String
-  is_active    Boolean  @default(true)
-  created_at   DateTime @default(now()) @onCreate(now())
-  updated_at   temporal.UpdatedAt
+  is_active     Boolean            @default(true)
+  created_at    DateTime           @default(now()) @onCreate(now())
+  updated_at    temporal.UpdatedAt
 
-
-  staff Staff?
-}  
-
-model Staff {
-  staff_id   Int      @id @default(autoincrement())
-  user_id    Int      @unique
-  staff_ref  String   @unique
-  role       String
-  is_active  Boolean  @default(true)
-  created_at DateTime @default(now()) @onCreate(now())
-  updated_at temporal.UpdatedAt
-
-  user User @relation(fields: [user_id], references: [user_id])
-
-  created_requests Request[] @relation("RequestCreator")
-
-  assigned_requests Request[] @relation("RequestAssignee")
-
-  request_events RequestEvent[]
+  staff         Staff?
 }
 
+model Staff {
+  staff_id          Int                @id @default(autoincrement())
+  user_id           Int                @unique
+  staff_ref         String             @unique
+  role              String
+  is_active         Boolean            @default(true)
+  created_at        DateTime           @default(now()) @onCreate(now())
+  updated_at        temporal.UpdatedAt
+
+  user              User               @relation(fields: [user_id], references: [user_id])
+
+  created_requests  Request[]          @relation("RequestCreator")
+
+  assigned_requests Request[]          @relation("RequestAssignee")
+
+  request_events    RequestEvent[]
+}
 
 model Customer {
-  customer_id Int      @id @default(autoincrement())
-  reference   String   @unique
-  name        String
-  status      String   @default("ACTIVE")
-  created_at  DateTime @default(now()) @onCreate(now())
-  updated_at  temporal.UpdatedAt
+  customer_id       Int                @id @default(autoincrement())
+  reference         String             @unique
+  name              String
+  status            String             @default("ACTIVE")
+  created_at        DateTime           @default(now()) @onCreate(now())
+  updated_at        temporal.UpdatedAt
 
-  contacts Contact[]
+  contacts          Contact[]
   service_locations ServiceLocation[]
-  requests Request[]
+  requests          Request[]
 }
 
 model Contact {
@@ -58,31 +55,30 @@ model Contact {
   is_primary       Boolean  @default(false)
   created_at       DateTime @default(now()) @onCreate(now())
 
-  customer Customer @relation(fields: [customer_id], references: [customer_id])
+  customer         Customer @relation(fields: [customer_id], references: [customer_id])
 }
 
 model ServiceLocation {
-  location_id   Int      @id @default(autoincrement())
+  location_id   Int       @id @default(autoincrement())
   customer_id   Int
   label         String
   address       String
   contact_name  String?
   contact_phone String?
-  is_active     Boolean  @default(true)
-  created_at    DateTime @default(now()) @onCreate(now())
+  is_active     Boolean   @default(true)
+  created_at    DateTime  @default(now()) @onCreate(now())
 
-  customer Customer @relation(fields: [customer_id], references: [customer_id])
+  customer      Customer  @relation(fields: [customer_id], references: [customer_id])
 
-  requests Request[]
+  requests      Request[]
 
   @@unique([location_id, customer_id])
 }
 
-
 model Request {
-  request_id          Int      @id @default(autoincrement())
-  request_ref         String   @unique
-  client_request_id   String   @unique
+  request_id          Int             @id @default(autoincrement())
+  request_ref         String          @unique
+  client_request_id   String          @unique
 
   customer_id         Int
   location_id         Int
@@ -93,21 +89,21 @@ model Request {
   title               String
   description         String
   priority            String
-  status              String   @default("NEW")
+  status              String          @default("NEW")
 
   sla_hours           Int
-  created_at          DateTime @default(now()) @onCreate(now())
+  created_at          DateTime        @default(now()) @onCreate(now())
   due_at              DateTime
   resolved_at         DateTime?
   resolution_notes    String?
 
-  customer Customer @relation(fields: [customer_id], references: [customer_id])
-  location ServiceLocation @relation(fields: [location_id, customer_id], references: [location_id, customer_id])
-  created_by Staff @relation("RequestCreator", fields: [created_by_staff_id], references: [staff_id])
+  customer            Customer        @relation(fields: [customer_id], references: [customer_id])
+  location            ServiceLocation @relation(fields: [location_id, customer_id], references: [location_id, customer_id])
+  created_by          Staff           @relation("RequestCreator", fields: [created_by_staff_id], references: [staff_id])
 
-  assigned_to Staff? @relation("RequestAssignee", fields: [assigned_staff_id], references: [staff_id])
+  assigned_to         Staff?          @relation("RequestAssignee", fields: [assigned_staff_id], references: [staff_id])
 
-  events RequestEvent[]
+  events              RequestEvent[]
 }
 
 model RequestEvent {
@@ -120,6 +116,6 @@ model RequestEvent {
   event_notes    String?
   created_at     DateTime @default(now()) @onCreate(now())
 
-  request Request @relation(fields: [request_id], references: [request_id])
-  actor   Staff   @relation(fields: [actor_staff_id], references: [staff_id])
+  request        Request  @relation(fields: [request_id], references: [request_id])
+  actor          Staff    @relation(fields: [actor_staff_id], references: [staff_id])
 }
