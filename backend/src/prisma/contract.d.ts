@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'45f006010ecbd8b05a4434fe984b88490708ae642c8354a99ce4f053495ff128'>;
+  StorageHashBase<'bd1627b5941f7ce7ff169ab3d905e78a70bfec87fd46b81fe85e0ced8444f9c0'>;
 export type ExecutionHash =
   ExecutionHashBase<'755151aa62565d4b5fe682246d4d85e2ea005a1f30733da1760a63ce53d49c5b'>;
 export type ProfileHash =
@@ -290,7 +290,40 @@ type DefaultLiteralValue<CodecId extends string, Encoded> = CodecId extends keyo
   : Encoded;
 type ParameterizedOutputTypeFunctions = PgParameterizedOutputTypes;
 
-type FieldTypeOverrides = {};
+type FieldTypeOverrides = {
+  readonly public: {
+    readonly models: {
+      readonly Contact: {
+        readonly contact_type: {
+          readonly output: 'EMAIL' | 'PHONE';
+          readonly input: 'EMAIL' | 'PHONE';
+        };
+      };
+      readonly Customer: {
+        readonly status: {
+          readonly output: 'ACTIVE' | 'INACTIVE';
+          readonly input: 'ACTIVE' | 'INACTIVE';
+        };
+      };
+      readonly Request: {
+        readonly priority: {
+          readonly output: 'URGENT' | 'NORMAL' | 'LOW';
+          readonly input: 'URGENT' | 'NORMAL' | 'LOW';
+        };
+        readonly status: {
+          readonly output: 'NEW' | 'TRIAGED' | 'ASSIGNED' | 'RESOLVED' | 'CLOSED';
+          readonly input: 'NEW' | 'TRIAGED' | 'ASSIGNED' | 'RESOLVED' | 'CLOSED';
+        };
+      };
+      readonly Staff: {
+        readonly role: {
+          readonly output: 'INTAKE' | 'COORDINATOR' | 'TECHNICIAN';
+          readonly input: 'INTAKE' | 'COORDINATOR' | 'TECHNICIAN';
+        };
+      };
+    };
+  };
+};
 export type FieldOutputTypes = FieldTypesFromDomain<
   ContractBase['domain']['namespaces'],
   CodecTypes,
@@ -307,7 +340,38 @@ export type FieldInputTypes = FieldTypesFromDomain<
   'input',
   ContractBase['storage']['namespaces']
 >;
-type ColumnTypeOverrides = {};
+type ColumnTypeOverrides = {
+  readonly public: {
+    readonly Contact: {
+      readonly contact_type: {
+        readonly output: 'EMAIL' | 'PHONE';
+        readonly input: 'EMAIL' | 'PHONE';
+      };
+    };
+    readonly Customer: {
+      readonly status: {
+        readonly output: 'ACTIVE' | 'INACTIVE';
+        readonly input: 'ACTIVE' | 'INACTIVE';
+      };
+    };
+    readonly Request: {
+      readonly priority: {
+        readonly output: 'URGENT' | 'NORMAL' | 'LOW';
+        readonly input: 'URGENT' | 'NORMAL' | 'LOW';
+      };
+      readonly status: {
+        readonly output: 'NEW' | 'TRIAGED' | 'ASSIGNED' | 'RESOLVED' | 'CLOSED';
+        readonly input: 'NEW' | 'TRIAGED' | 'ASSIGNED' | 'RESOLVED' | 'CLOSED';
+      };
+    };
+    readonly Staff: {
+      readonly role: {
+        readonly output: 'INTAKE' | 'COORDINATOR' | 'TECHNICIAN';
+        readonly input: 'INTAKE' | 'COORDINATOR' | 'TECHNICIAN';
+      };
+    };
+  };
+};
 export type StorageColumnTypes = ColumnTypesFromStorage<
   ContractBase['storage'],
   CodecTypes,
@@ -1107,6 +1171,28 @@ type ContractBase = Omit<
               foreignKeys: readonly [];
             };
           };
+          readonly valueSet: {
+            readonly ContactType: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['EMAIL', 'PHONE'];
+            };
+            readonly CustomerStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['ACTIVE', 'INACTIVE'];
+            };
+            readonly RequestPriority: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['URGENT', 'NORMAL', 'LOW'];
+            };
+            readonly RequestStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['NEW', 'TRIAGED', 'ASSIGNED', 'RESOLVED', 'CLOSED'];
+            };
+            readonly StaffRole: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['INTAKE', 'COORDINATOR', 'TECHNICIAN'];
+            };
+          };
         };
       };
     };
@@ -1767,6 +1853,75 @@ type ContractBase = Omit<
               };
             };
           };
+        };
+        readonly enum: {
+          readonly ContactType: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'EMAIL'; readonly value: 'EMAIL' },
+              { readonly name: 'PHONE'; readonly value: 'PHONE' },
+            ];
+          };
+          readonly CustomerStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'ACTIVE'; readonly value: 'ACTIVE' },
+              { readonly name: 'INACTIVE'; readonly value: 'INACTIVE' },
+            ];
+          };
+          readonly RequestPriority: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'URGENT'; readonly value: 'URGENT' },
+              { readonly name: 'NORMAL'; readonly value: 'NORMAL' },
+              { readonly name: 'LOW'; readonly value: 'LOW' },
+            ];
+          };
+          readonly RequestStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'NEW'; readonly value: 'NEW' },
+              { readonly name: 'TRIAGED'; readonly value: 'TRIAGED' },
+              { readonly name: 'ASSIGNED'; readonly value: 'ASSIGNED' },
+              { readonly name: 'RESOLVED'; readonly value: 'RESOLVED' },
+              { readonly name: 'CLOSED'; readonly value: 'CLOSED' },
+            ];
+          };
+          readonly StaffRole: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'INTAKE'; readonly value: 'INTAKE' },
+              { readonly name: 'COORDINATOR'; readonly value: 'COORDINATOR' },
+              { readonly name: 'TECHNICIAN'; readonly value: 'TECHNICIAN' },
+            ];
+          };
+        };
+        readonly enumMemberTypes?: {
+          readonly ContactType: readonly [
+            { readonly name: 'EMAIL'; readonly value: 'EMAIL' },
+            { readonly name: 'PHONE'; readonly value: 'PHONE' },
+          ];
+          readonly CustomerStatus: readonly [
+            { readonly name: 'ACTIVE'; readonly value: 'ACTIVE' },
+            { readonly name: 'INACTIVE'; readonly value: 'INACTIVE' },
+          ];
+          readonly RequestPriority: readonly [
+            { readonly name: 'URGENT'; readonly value: 'URGENT' },
+            { readonly name: 'NORMAL'; readonly value: 'NORMAL' },
+            { readonly name: 'LOW'; readonly value: 'LOW' },
+          ];
+          readonly RequestStatus: readonly [
+            { readonly name: 'NEW'; readonly value: 'NEW' },
+            { readonly name: 'TRIAGED'; readonly value: 'TRIAGED' },
+            { readonly name: 'ASSIGNED'; readonly value: 'ASSIGNED' },
+            { readonly name: 'RESOLVED'; readonly value: 'RESOLVED' },
+            { readonly name: 'CLOSED'; readonly value: 'CLOSED' },
+          ];
+          readonly StaffRole: readonly [
+            { readonly name: 'INTAKE'; readonly value: 'INTAKE' },
+            { readonly name: 'COORDINATOR'; readonly value: 'COORDINATOR' },
+            { readonly name: 'TECHNICIAN'; readonly value: 'TECHNICIAN' },
+          ];
         };
       };
     };

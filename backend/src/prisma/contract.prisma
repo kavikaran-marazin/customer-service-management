@@ -4,6 +4,36 @@ capabilities {
   +postgresDriver
 }
 
+enum StaffRole {
+  INTAKE
+  COORDINATOR
+  TECHNICIAN
+}
+
+enum RequestPriority {
+  URGENT
+  NORMAL
+  LOW
+}
+
+enum RequestStatus {
+  NEW
+  TRIAGED
+  ASSIGNED
+  RESOLVED
+  CLOSED
+}
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ContactType {
+  EMAIL
+  PHONE
+}
+
 model User {
   user_id       Int                @id @default(autoincrement())
   email         String             @unique
@@ -19,7 +49,7 @@ model Staff {
   staff_id          Int                @id @default(autoincrement())
   user_id           Int                @unique
   staff_ref         String             @unique
-  role              String
+  role              StaffRole
   is_active         Boolean            @default(true)
   created_at        DateTime           @default(now()) @onCreate(now())
   updated_at        temporal.UpdatedAt
@@ -37,7 +67,7 @@ model Customer {
   customer_id       Int                @id @default(autoincrement())
   reference         String             @unique
   name              String
-  status            String             @default("ACTIVE")
+  status            CustomerStatus     @default(ACTIVE)
   created_at        DateTime           @default(now()) @onCreate(now())
   updated_at        temporal.UpdatedAt
 
@@ -47,15 +77,15 @@ model Customer {
 }
 
 model Contact {
-  contact_id       Int      @id @default(autoincrement())
+  contact_id       Int         @id @default(autoincrement())
   customer_id      Int
-  contact_type     String
+  contact_type     ContactType
   contact_value    String
   normalized_value String
-  is_primary       Boolean  @default(false)
-  created_at       DateTime @default(now()) @onCreate(now())
+  is_primary       Boolean     @default(false)
+  created_at       DateTime    @default(now()) @onCreate(now())
 
-  customer         Customer @relation(fields: [customer_id], references: [customer_id])
+  customer         Customer    @relation(fields: [customer_id], references: [customer_id])
 }
 
 model ServiceLocation {
@@ -88,8 +118,8 @@ model Request {
   category            String
   title               String
   description         String
-  priority            String
-  status              String          @default("NEW")
+  priority            RequestPriority
+  status              RequestStatus   @default(NEW)
 
   sla_hours           Int
   created_at          DateTime        @default(now()) @onCreate(now())

@@ -36,6 +36,93 @@
   "domain": {
     "namespaces": {
       "public": {
+        "enum": {
+          "ContactType": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "EMAIL",
+                "value": "EMAIL"
+              },
+              {
+                "name": "PHONE",
+                "value": "PHONE"
+              }
+            ]
+          },
+          "CustomerStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "ACTIVE",
+                "value": "ACTIVE"
+              },
+              {
+                "name": "INACTIVE",
+                "value": "INACTIVE"
+              }
+            ]
+          },
+          "RequestPriority": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "URGENT",
+                "value": "URGENT"
+              },
+              {
+                "name": "NORMAL",
+                "value": "NORMAL"
+              },
+              {
+                "name": "LOW",
+                "value": "LOW"
+              }
+            ]
+          },
+          "RequestStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "NEW",
+                "value": "NEW"
+              },
+              {
+                "name": "TRIAGED",
+                "value": "TRIAGED"
+              },
+              {
+                "name": "ASSIGNED",
+                "value": "ASSIGNED"
+              },
+              {
+                "name": "RESOLVED",
+                "value": "RESOLVED"
+              },
+              {
+                "name": "CLOSED",
+                "value": "CLOSED"
+              }
+            ]
+          },
+          "StaffRole": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "INTAKE",
+                "value": "INTAKE"
+              },
+              {
+                "name": "COORDINATOR",
+                "value": "COORDINATOR"
+              },
+              {
+                "name": "TECHNICIAN",
+                "value": "TECHNICIAN"
+              }
+            ]
+          }
+        },
         "models": {
           "Contact": {
             "fields": {
@@ -51,6 +138,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "ContactType",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "contact_value": {
@@ -176,6 +269,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "CustomerStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "updated_at": {
@@ -337,6 +436,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "RequestPriority",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "request_id": {
@@ -382,6 +487,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "RequestStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "title": {
@@ -812,6 +923,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "StaffRole",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "staff_id": {
@@ -1041,6 +1158,13 @@
         "entries": {
           "table": {
             "Contact": {
+              "checks": [
+                {
+                  "expression": "\"contact_type\" IN ('EMAIL', 'PHONE')",
+                  "name": "Contact_contact_type_check_501e63b2",
+                  "prefix": "Contact_contact_type_check"
+                }
+              ],
               "columns": {
                 "contact_id": {
                   "codecId": "pg/int4@1",
@@ -1054,7 +1178,13 @@
                 "contact_type": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "ContactType",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "contact_value": {
                   "codecId": "pg/text@1",
@@ -1132,6 +1262,13 @@
               "uniques": []
             },
             "Customer": {
+              "checks": [
+                {
+                  "expression": "\"status\" IN ('ACTIVE', 'INACTIVE')",
+                  "name": "Customer_status_check_ee520df2",
+                  "prefix": "Customer_status_check"
+                }
+              ],
               "columns": {
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -1171,7 +1308,13 @@
                     "kind": "literal",
                     "value": "ACTIVE"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "CustomerStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "updated_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -1198,6 +1341,18 @@
               ]
             },
             "Request": {
+              "checks": [
+                {
+                  "expression": "\"priority\" IN ('URGENT', 'NORMAL', 'LOW')",
+                  "name": "Request_priority_check_e48ec53a",
+                  "prefix": "Request_priority_check"
+                },
+                {
+                  "expression": "\"status\" IN ('NEW', 'TRIAGED', 'ASSIGNED', 'RESOLVED', 'CLOSED')",
+                  "name": "Request_status_check_0c06f75a",
+                  "prefix": "Request_status_check"
+                }
+              ],
               "columns": {
                 "assigned_staff_id": {
                   "codecId": "pg/int4@1",
@@ -1257,7 +1412,13 @@
                 "priority": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "RequestPriority",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "request_id": {
                   "codecId": "pg/int4@1",
@@ -1298,7 +1459,13 @@
                     "kind": "literal",
                     "value": "NEW"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "RequestStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "title": {
                   "codecId": "pg/text@1",
@@ -1662,6 +1829,13 @@
               ]
             },
             "Staff": {
+              "checks": [
+                {
+                  "expression": "\"role\" IN ('INTAKE', 'COORDINATOR', 'TECHNICIAN')",
+                  "name": "Staff_role_check_906f092d",
+                  "prefix": "Staff_role_check"
+                }
+              ],
               "columns": {
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -1687,7 +1861,13 @@
                 "role": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "StaffRole",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "staff_id": {
                   "codecId": "pg/int4@1",
@@ -1825,13 +2005,55 @@
                 }
               ]
             }
+          },
+          "valueSet": {
+            "ContactType": {
+              "kind": "valueSet",
+              "values": [
+                "EMAIL",
+                "PHONE"
+              ]
+            },
+            "CustomerStatus": {
+              "kind": "valueSet",
+              "values": [
+                "ACTIVE",
+                "INACTIVE"
+              ]
+            },
+            "RequestPriority": {
+              "kind": "valueSet",
+              "values": [
+                "URGENT",
+                "NORMAL",
+                "LOW"
+              ]
+            },
+            "RequestStatus": {
+              "kind": "valueSet",
+              "values": [
+                "NEW",
+                "TRIAGED",
+                "ASSIGNED",
+                "RESOLVED",
+                "CLOSED"
+              ]
+            },
+            "StaffRole": {
+              "kind": "valueSet",
+              "values": [
+                "INTAKE",
+                "COORDINATOR",
+                "TECHNICIAN"
+              ]
+            }
           }
         },
         "id": "public",
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "45f006010ecbd8b05a4434fe984b88490708ae642c8354a99ce4f053495ff128"
+    "storageHash": "bd1627b5941f7ce7ff169ab3d905e78a70bfec87fd46b81fe85e0ced8444f9c0"
   },
   "execution": {
     "executionHash": "755151aa62565d4b5fe682246d4d85e2ea005a1f30733da1760a63ce53d49c5b",
