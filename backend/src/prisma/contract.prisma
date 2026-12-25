@@ -136,6 +136,8 @@ model Request {
   events              RequestEvent[]
 
   @@check(expression: sql`(priority = 'URGENT' AND sla_hours = 4) OR (priority = 'NORMAL' AND sla_hours = 24) OR (priority = 'LOW' AND sla_hours = 72)`, name: "request_priority_sla_check")
+
+  @@check(expression: sql`status NOT IN ('RESOLVED', 'CLOSED') OR (resolution_notes IS NOT NULL AND length(trim(resolution_notes)) > 0)`, name: "request_resolution_notes_check")
 }
 
 model RequestEvent {
