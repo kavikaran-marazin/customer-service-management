@@ -411,6 +411,30 @@ export const getRequests = async (req, res) => {
 
     const total = countResult.rows[0].total;
 
+    const statusCountsResult = await pool.query(
+      `SELECT
+     r.status,
+     COUNT(*)::integer AS count
+   FROM "Request" r
+   JOIN "Customer" c ON c.customer_id = r.customer_id
+   JOIN "ServiceLocation" sl ON sl.location_id = r.location_id
+   ${whereClause}
+   GROUP BY r.status`,
+      values,
+    );
+
+    const statusCounts = {
+      NEW: 0,
+      TRIAGED: 0,
+      ASSIGNED: 0,
+      RESOLVED: 0,
+      CLOSED: 0,
+    };
+
+    statusCountsResult.rows.forEach((row) => {
+      statusCounts[row.status] = row.count;
+    });
+
     const result = await pool.query(
       `SELECT
          r.request_id,
@@ -442,6 +466,7 @@ export const getRequests = async (req, res) => {
         total,
         totalPages: Math.ceil(total / limitNumber),
       },
+      statusCounts,
       requests: result.rows,
     });
   } catch (error) {
@@ -488,11 +513,11 @@ export const assignTechnician = async (req, res) => {
 
     const request = requestResult.rows[0];
 
-    if (["RESOLVED", "CLOSED"].includes(request.status)) {
+    if (!["NEW", "TRIAGED"].includes(request.status)) {
       await client.query("ROLLBACK");
       return res.status(400).json({
         success: false,
-        message: "Cannot assign a resolved or closed request",
+        message: "Only NEW or TRIAGED requests can be assigned",
       });
     }
 
@@ -674,8 +699,6 @@ export const getRequestHistory = async (req, res) => {
         message: "Request not found",
       });
     }
-
-    
 
     const historyResult = await pool.query(
       `SELECT
