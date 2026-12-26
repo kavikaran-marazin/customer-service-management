@@ -80,7 +80,8 @@ const assignTechnician = (requestId, role, technicianId) => {
 
 const getRequest = async (requestId) => {
   const result = await pool.query(
-    `SELECT status, assigned_staff_id, resolution_notes, resolved_at
+    `SELECT status, assigned_staff_id, priority, sla_hours, created_at,
+            due_at, resolution_notes, resolved_at
      FROM "Request" WHERE request_id = $1`,
     [requestId],
   );
@@ -346,6 +347,272 @@ describe("request lifecycle and role permissions", () => {
       assigned_staff_id: null,
     });
     expect(await getEvents(requestId)).toHaveLength(0);
+  });
+
+  test("a coordinator can reassign an ASSIGNED request with SLA data unchanged", async () => {
+    const requestId = await createRequestFixture({
+      status: "ASSIGNED",
+      assignedStaffId: staffIds.TECHNICIAN,
+    });
+    const before = await getRequest(requestId);
+
+    const response = await assignTechnician(
+      requestId,
+      "COORDINATOR",
+      staffIds.OTHER_TECH,
+    );
+
+    expect(response.status).toBe(200);
+    const after = await getRequest(requestId);
+    expect(after).toMatchObject({
+      status: "ASSIGNED",
+      assigned_staff_id: staffIds.OTHER_TECH,
+      priority: before.priority,
+      sla_hours: before.sla_hours,
+      created_at: before.created_at,
+      due_at: before.due_at,
+      resolved_at: before.resolved_at,
+    });
+    const events = await getEvents(requestId);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      event_type: "TECHNICIAN_REASSIGNED",
+      actor_staff_id: staffIds.COORDINATOR,
+      from_status: null,
+      to_status: null,
+    });
+    expect(JSON.parse(events[0].event_notes)).toEqual({
+      from_technician_id: staffIds.TECHNICIAN,
+      to_technician_id: staffIds.OTHER_TECH,
+    });
+  });
+
+  test.each(["INTAKE", "TECHNICIAN"])(
+    "%s cannot reassign an assigned request",
+    async (role) => {
+      const requestId = await createRequestFixture({
+        status: "ASSIGNED",
+        assignedStaffId: staffIds.TECHNICIAN,
+      });
+      const before = await getRequest(requestId);
+      const response = await assignTechnician(
+        requestId,
+        role,
+        staffIds.OTHER_TECH,
+      );
+
+      expect(response.status).toBe(403);
+      expect(await getRequest(requestId)).toEqual(before);
+      expect(await getEvents(requestId)).toHaveLength(0);
+    },
+  );
+
+  test("reassignment rejects the current technician without changing request or history", async () => {
+    const requestId = await createRequestFixture({
+      status: "ASSIGNED",
+      assignedStaffId: staffIds.TECHNICIAN,
+    });
+    const before = await getRequest(requestId);
+    const response = await assignTechnician(
+      requestId,
+      "COORDINATOR",
+      staffIds.TECHNICIAN,
+    );
+
+    expect(response.status).toBe(400);
+    expect(await getRequest(requestId)).toEqual(before);
+    expect(await getEvents(requestId)).toHaveLength(0);
+  });
+
+  test.each([
+    ["missing technician", undefined],
+    ["unknown technician", 2147483647],
+    ["inactive technician", "INACTIVE_TECH"],
+    ["technician with inactive user account", "INACTIVE_USER_TECH"],
+    ["non-technician staff member", "COORDINATOR"],
+  ])("reassignment rejects an ineligible target: %s", async (_label, target) => {
+    const requestId = await createRequestFixture({
+      status: "ASSIGNED",
+      assignedStaffId: staffIds.TECHNICIAN,
+    });
+    const targetId = typeof target === "string" ? staffIds[target] : target;
+    const before = await getRequest(requestId);
+    const response = await assignTechnician(requestId, "COORDINATOR", targetId);
+
+    expect(response.status).toBe(400);
+    expect(await getRequest(requestId)).toEqual(before);
+    expect(await getEvents(requestId)).toHaveLength(0);
+  });
+
+  test.each([
+    ["NEW", null],
+    ["TRIAGED", "TECHNICIAN"],
+    ["RESOLVED", "TECHNICIAN"],
+    ["CLOSED", "TECHNICIAN"],
+  ])("reassignment is rejected for a %s request", async (status, assignee) => {
+    const requestId = await createRequestFixture({
+      status,
+      assignedStaffId: assignee ? staffIds[assignee] : null,
+      resolutionNotes: ["RESOLVED", "CLOSED"].includes(status)
+        ? "Existing resolution notes."
+        : null,
+    });
+    const before = await getRequest(requestId);
+    const response = await assignTechnician(
+      requestId,
+      "COORDINATOR",
+      staffIds.OTHER_TECH,
+    );
+
+    expect(response.status).toBe(400);
+    expect(await getRequest(requestId)).toEqual(before);
+    expect(await getEvents(requestId)).toHaveLength(0);
+  });
+
+  test("history records initial assignment, reassignment IDs, actor, and chronological order", async () => {
+    const requestId = await createRequestFixture({ status: "TRIAGED" });
+    const initialAssignment = await assignTechnician(
+      requestId,
+      "COORDINATOR",
+      staffIds.TECHNICIAN,
+    );
+    expect(initialAssignment.status).toBe(200);
+
+    const reassignment = await assignTechnician(
+      requestId,
+      "COORDINATOR",
+      staffIds.OTHER_TECH,
+    );
+    expect(reassignment.status).toBe(200);
+
+    const response = await getRequestHistory(requestId, "COORDINATOR");
+    expect(response.status).toBe(200);
+    const history = response.body.history;
+    expect(history.map(({ event_type }) => event_type)).toEqual([
+      "TECHNICIAN_ASSIGNED",
+      "TECHNICIAN_REASSIGNED",
+    ]);
+    expect(history[0].to_status).toBe("ASSIGNED");
+    expect(history[1].staff_ref).toBe(`LIFE-COORDINATOR-${fixtureId}`);
+    expect(JSON.parse(history[1].event_notes)).toEqual({
+      from_technician_id: staffIds.TECHNICIAN,
+      to_technician_id: staffIds.OTHER_TECH,
+    });
+    expect(new Date(history[0].created_at).getTime()).toBeLessThanOrEqual(
+      new Date(history[1].created_at).getTime(),
+    );
+  });
+
+  test("only the new technician can resolve after reassignment", async () => {
+    const requestId = await createRequestFixture({
+      status: "ASSIGNED",
+      assignedStaffId: staffIds.TECHNICIAN,
+    });
+    const reassign = await assignTechnician(
+      requestId,
+      "COORDINATOR",
+      staffIds.OTHER_TECH,
+    );
+    expect(reassign.status).toBe(200);
+
+    const formerTechnicianResponse = await patchStatus(
+      requestId,
+      "TECHNICIAN",
+      "RESOLVED",
+      { resolution_notes: "Former assignee cannot resolve." },
+    );
+    expect(formerTechnicianResponse.status).toBe(403);
+    expect(await getRequest(requestId)).toMatchObject({
+      status: "ASSIGNED",
+      assigned_staff_id: staffIds.OTHER_TECH,
+      resolved_at: null,
+      resolution_notes: null,
+    });
+    expect((await getEvents(requestId)).map(({ event_type }) => event_type)).toEqual([
+      "TECHNICIAN_REASSIGNED",
+    ]);
+
+    const newTechnicianResponse = await patchStatus(
+      requestId,
+      "OTHER_TECH",
+      "RESOLVED",
+      { resolution_notes: "New assignee resolved the request." },
+    );
+    expect(newTechnicianResponse.status).toBe(200);
+    expect(await getRequest(requestId)).toMatchObject({
+      status: "RESOLVED",
+      assigned_staff_id: staffIds.OTHER_TECH,
+      resolution_notes: "New assignee resolved the request.",
+    });
+    expect((await getEvents(requestId)).map(({ event_type }) => event_type)).toEqual([
+      "TECHNICIAN_REASSIGNED",
+      "STATUS_CHANGED",
+    ]);
+  });
+
+  test("concurrent reassignment attempts serialize and retain a valid audit chain", async () => {
+    const requestId = await createRequestFixture({
+      status: "ASSIGNED",
+      assignedStaffId: staffIds.TECHNICIAN,
+    });
+    const [firstResponse, secondResponse] = await Promise.all([
+      assignTechnician(requestId, "COORDINATOR", staffIds.OTHER_TECH),
+      assignTechnician(requestId, "COORDINATOR", staffIds.TECHNICIAN),
+    ]);
+
+    expect([200, 400]).toContain(firstResponse.status);
+    expect([200, 400]).toContain(secondResponse.status);
+    expect([firstResponse, secondResponse].some(({ status }) => status === 200)).toBe(
+      true,
+    );
+
+    const events = await getEvents(requestId);
+    const reassignmentEvents = events.filter(
+      ({ event_type }) => event_type === "TECHNICIAN_REASSIGNED",
+    );
+    expect(reassignmentEvents).toHaveLength(
+      [firstResponse, secondResponse].filter(({ status }) => status === 200).length,
+    );
+    let expectedPreviousTechnician = staffIds.TECHNICIAN;
+    for (const event of reassignmentEvents) {
+      const notes = JSON.parse(event.event_notes);
+      expect(notes.from_technician_id).toBe(expectedPreviousTechnician);
+      expectedPreviousTechnician = notes.to_technician_id;
+      expect(event.actor_staff_id).toBe(staffIds.COORDINATOR);
+    }
+    expect((await getRequest(requestId)).assigned_staff_id).toBe(
+      expectedPreviousTechnician,
+    );
+  });
+
+  test("concurrent reassignment and resolution events remain chronologically ordered", async () => {
+    const requestId = await createRequestFixture({
+      status: "ASSIGNED",
+      assignedStaffId: staffIds.TECHNICIAN,
+    });
+    const [reassignmentResponse, resolutionResponse] = await Promise.all([
+      assignTechnician(requestId, "COORDINATOR", staffIds.OTHER_TECH),
+      patchStatus(requestId, "OTHER_TECH", "RESOLVED", {
+        resolution_notes: "Resolved after reassignment.",
+      }),
+    ]);
+
+    expect(reassignmentResponse.status).toBe(200);
+    expect([200, 403]).toContain(resolutionResponse.status);
+
+    const historyResponse = await getRequestHistory(requestId, "COORDINATOR");
+    expect(historyResponse.status).toBe(200);
+    const history = historyResponse.body.history;
+    const expectedEventTypes =
+      resolutionResponse.status === 200
+        ? ["TECHNICIAN_REASSIGNED", "STATUS_CHANGED"]
+        : ["TECHNICIAN_REASSIGNED"];
+    expect(history.map(({ event_type }) => event_type)).toEqual(expectedEventTypes);
+    for (let index = 1; index < history.length; index += 1) {
+      expect(new Date(history[index - 1].created_at).getTime()).toBeLessThanOrEqual(
+        new Date(history[index].created_at).getTime(),
+      );
+    }
   });
 
   test("a NEW request cannot transition directly to RESOLVED", async () => {
