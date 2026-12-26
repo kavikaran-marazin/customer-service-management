@@ -552,8 +552,8 @@ export const updateRequestStatus = async (req, res) => {
     await client.query(
       `INSERT INTO "RequestEvent"
        (request_id, actor_staff_id, event_type,
-        from_status, to_status, event_notes)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+        from_status, to_status, event_notes, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())`,
       [
         id,
         req.user.staffId,
@@ -763,11 +763,28 @@ export const assignTechnician = async (req, res) => {
 
     const request = requestResult.rows[0];
 
-    if (request.status !== "TRIAGED") {
+    const isInitialAssignment =
+      request.status === "TRIAGED" && request.assigned_staff_id === null;
+    const isReassignment =
+      request.status === "ASSIGNED" && request.assigned_staff_id !== null;
+
+    if (!isInitialAssignment && !isReassignment) {
       await client.query("ROLLBACK");
       return res.status(400).json({
         success: false,
-        message: "Only triaged requests can be assigned",
+        message:
+          "Requests can be assigned only from TRIAGED or reassigned while ASSIGNED",
+      });
+    }
+
+    if (
+      isReassignment &&
+      Number(technician_id) === request.assigned_staff_id
+    ) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        success: false,
+        message: "Request is already assigned to this technician",
       });
     }
 
@@ -802,15 +819,20 @@ export const assignTechnician = async (req, res) => {
     await client.query(
       `INSERT INTO "RequestEvent"
        (request_id, actor_staff_id, event_type,
-        from_status, to_status, event_notes)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+        from_status, to_status, event_notes, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())`,
       [
         id,
         req.user.staffId,
-        "TECHNICIAN_ASSIGNED",
-        request.status,
-        "ASSIGNED",
-        `Assigned to technician ID ${technician_id}`,
+        isReassignment ? "TECHNICIAN_REASSIGNED" : "TECHNICIAN_ASSIGNED",
+        isInitialAssignment ? request.status : null,
+        isInitialAssignment ? "ASSIGNED" : null,
+        isReassignment
+          ? JSON.stringify({
+              from_technician_id: request.assigned_staff_id,
+              to_technician_id: Number(technician_id),
+            })
+          : `Assigned to technician ID ${technician_id}`,
       ],
     );
 
@@ -818,7 +840,9 @@ export const assignTechnician = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Technician assigned successfully",
+      message: isReassignment
+        ? "Technician reassigned successfully"
+        : "Technician assigned successfully",
       request: updatedResult.rows[0],
     });
   } catch (error) {
