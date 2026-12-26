@@ -3,6 +3,7 @@ import { protect } from "../middleware/authMiddleware.js";
 import { authorize } from "../middleware/roleMiddleware.js";
 import {
   createRequest,
+  updateRequest,
   updateRequestStatus,
   getRequests,
   assignTechnician,
@@ -13,6 +14,8 @@ import {
 const router = express.Router();
 
 router.post("/", protect, authorize("INTAKE"), createRequest);
+
+router.patch("/:id", protect, authorize("INTAKE"), updateRequest);
 
 router.patch(
   "/:id/status",

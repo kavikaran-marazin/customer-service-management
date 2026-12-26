@@ -13,6 +13,15 @@ const SLA_HOURS = {
   LOW: 72,
 };
 
+const REQUEST_EDITABLE_FIELDS = new Set([
+  "customer_id",
+  "location_id",
+  "category",
+  "title",
+  "description",
+  "priority",
+]);
+
 export const createRequest = async (req, res) => {
   const {
     customer_id,
@@ -176,6 +185,237 @@ export const createRequest = async (req, res) => {
 
     console.error("Create request error:", error);
 
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  } finally {
+    client.release();
+  }
+};
+
+export const updateRequest = async (req, res) => {
+  if (req.user?.role !== "INTAKE") {
+    return res.status(403).json({
+      success: false,
+      message: "Only intake staff can edit requests",
+    });
+  }
+
+  const requestId = req.params.id;
+  if (
+    typeof requestId !== "string" ||
+    !/^\d+$/.test(requestId) ||
+    !Number.isSafeInteger(Number(requestId)) ||
+    Number(requestId) <= 0 ||
+    Number(requestId) > 2147483647
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Request ID must be a positive integer",
+    });
+  }
+
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({
+      success: false,
+      message: "A request edit body is required",
+    });
+  }
+
+  const fields = Object.keys(req.body);
+  if (fields.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: "At least one editable request field is required",
+    });
+  }
+
+  const unknownFields = fields.filter(
+    (field) => !REQUEST_EDITABLE_FIELDS.has(field),
+  );
+  if (unknownFields.length > 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Request contains fields that cannot be edited",
+      fields: unknownFields,
+    });
+  }
+
+  const { customer_id, location_id, category, title, description, priority } =
+    req.body;
+
+  for (const field of ["customer_id", "location_id"]) {
+    if (
+      Object.hasOwn(req.body, field) &&
+      (!Number.isInteger(req.body[field]) || req.body[field] <= 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `${field} must be a positive integer`,
+      });
+    }
+  }
+
+  for (const [field, value] of Object.entries({ category, title, description })) {
+    if (
+      Object.hasOwn(req.body, field) &&
+      (typeof value !== "string" || !value.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `${field} must be a non-empty string`,
+      });
+    }
+  }
+
+  if (
+    Object.hasOwn(req.body, "priority") &&
+    (typeof priority !== "string" || !Object.hasOwn(SLA_HOURS, priority))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Priority must be URGENT, NORMAL or LOW",
+    });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const requestResult = await client.query(
+      `SELECT *
+       FROM "Request"
+       WHERE request_id = $1
+       FOR UPDATE`,
+      [Number(requestId)],
+    );
+
+    if (requestResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({
+        success: false,
+        message: "Request not found",
+      });
+    }
+
+    const request = requestResult.rows[0];
+    if (
+      request.assigned_staff_id !== null ||
+      !["NEW", "TRIAGED"].includes(request.status)
+    ) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        success: false,
+        message: "Only unassigned NEW or TRIAGED requests can be edited",
+      });
+    }
+
+    if (Object.hasOwn(req.body, "customer_id") || Object.hasOwn(req.body, "location_id")) {
+      const effectiveCustomerId = Object.hasOwn(req.body, "customer_id")
+        ? customer_id
+        : request.customer_id;
+      const effectiveLocationId = Object.hasOwn(req.body, "location_id")
+        ? location_id
+        : request.location_id;
+      const locationResult = await client.query(
+        `SELECT sl.location_id
+         FROM "Customer" c
+         JOIN "ServiceLocation" sl
+           ON sl.customer_id = c.customer_id
+         WHERE c.customer_id = $1
+           AND sl.location_id = $2
+           AND c.status = 'ACTIVE'
+           AND sl.is_active = TRUE`,
+        [effectiveCustomerId, effectiveLocationId],
+      );
+
+      if (locationResult.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          success: false,
+          message: "Active customer and owned service location are required",
+        });
+      }
+    }
+
+    const requestedValues = {};
+    for (const field of fields) {
+      requestedValues[field] =
+        typeof req.body[field] === "string"
+          ? req.body[field].trim()
+          : req.body[field];
+    }
+
+    const changes = {};
+    for (const [field, value] of Object.entries(requestedValues)) {
+      if (request[field] !== value) {
+        changes[field] = { before: request[field], after: value };
+      }
+    }
+
+    if (Object.hasOwn(changes, "priority")) {
+      const slaHours = SLA_HOURS[requestedValues.priority];
+      const dueAt = new Date(
+        new Date(request.created_at).getTime() + slaHours * 60 * 60 * 1000,
+      );
+      changes.sla_hours = { before: request.sla_hours, after: slaHours };
+      changes.due_at = { before: request.due_at, after: dueAt };
+      requestedValues.sla_hours = slaHours;
+      requestedValues.due_at = dueAt;
+    }
+
+    if (Object.keys(changes).length === 0) {
+      await client.query("COMMIT");
+      return res.status(200).json({
+        success: true,
+        message: "No request changes were needed",
+        request,
+      });
+    }
+
+    const columnNames = {
+      customer_id: "customer_id",
+      location_id: "location_id",
+      category: "category",
+      title: "title",
+      description: "description",
+      priority: "priority",
+      sla_hours: "sla_hours",
+      due_at: "due_at",
+    };
+    const updateFields = Object.keys(changes);
+    const values = updateFields.map((field) => requestedValues[field]);
+    const assignments = updateFields.map(
+      (field, index) => `"${columnNames[field]}" = $${index + 1}`,
+    );
+    values.push(request.request_id);
+
+    const updatedResult = await client.query(
+      `UPDATE "Request"
+       SET ${assignments.join(", ")}
+       WHERE request_id = $${values.length}
+       RETURNING *`,
+      values,
+    );
+
+    await client.query(
+      `INSERT INTO "RequestEvent"
+       (request_id, actor_staff_id, event_type, event_notes)
+       VALUES ($1, $2, 'REQUEST_UPDATED', $3)`,
+      [request.request_id, req.user.staffId, JSON.stringify(changes)],
+    );
+
+    await client.query("COMMIT");
+    return res.status(200).json({
+      success: true,
+      message: "Request updated successfully",
+      request: updatedResult.rows[0],
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Update request error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
