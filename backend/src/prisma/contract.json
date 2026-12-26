@@ -1269,7 +1269,14 @@
                   "contact_id"
                 ]
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "contact_type",
+                    "normalized_value"
+                  ]
+                }
+              ]
             },
             "Customer": {
               "checks": [
@@ -2096,7 +2103,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2b024c364617acaec6452a4954b53a1b815c7110611862bf3efc2697d0cd107f"
+    "storageHash": "bba29ead32d467d015705aee005c0ca5fb892d2bb2a27ff5f9a5cff2121d4d73"
   },
   "execution": {
     "executionHash": "755151aa62565d4b5fe682246d4d85e2ea005a1f30733da1760a63ce53d49c5b",

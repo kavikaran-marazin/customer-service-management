@@ -86,6 +86,8 @@ model Contact {
   created_at       DateTime    @default(now()) @onCreate(now())
 
   customer         Customer    @relation(fields: [customer_id], references: [customer_id])
+
+  @@unique([contact_type, normalized_value])
 }
 
 model ServiceLocation {
