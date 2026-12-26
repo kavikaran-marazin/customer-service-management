@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'06a1a52d7258cecd9ea5059e59c37ab7b294c1bdd47f1210f8cc18089a9d7560'>;
+  StorageHashBase<'2b024c364617acaec6452a4954b53a1b815c7110611862bf3efc2697d0cd107f'>;
 export type ExecutionHash =
   ExecutionHashBase<'755151aa62565d4b5fe682246d4d85e2ea005a1f30733da1760a63ce53d49c5b'>;
 export type ProfileHash =
@@ -445,6 +445,7 @@ export namespace Models {
     from_status: FieldOutputTypes['public']['RequestEvent']['from_status'];
     request_id: FieldOutputTypes['public']['RequestEvent']['request_id'];
     to_status: FieldOutputTypes['public']['RequestEvent']['to_status'];
+    work_minutes: FieldOutputTypes['public']['RequestEvent']['work_minutes'];
     actor: public_Staff;
     request: public_Request;
     readonly [RelationKeys]?: 'actor' | 'request';
@@ -917,6 +918,12 @@ type ContractBase = Omit<
                 readonly to_status: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly work_minutes: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -1585,6 +1592,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly work_minutes: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
             };
             readonly relations: {
               readonly actor: {
@@ -1624,6 +1635,7 @@ type ContractBase = Omit<
                 readonly from_status: { readonly column: 'from_status' };
                 readonly request_id: { readonly column: 'request_id' };
                 readonly to_status: { readonly column: 'to_status' };
+                readonly work_minutes: { readonly column: 'work_minutes' };
               };
             };
           };

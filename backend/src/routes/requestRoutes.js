@@ -1,0 +1,52 @@
+import express from "express";
+import { protect } from "../middleware/authMiddleware.js";
+import { authorize } from "../middleware/roleMiddleware.js";
+import {
+  createRequest,
+  updateRequestStatus,
+  getRequests,
+  assignTechnician,
+  addTechnicianProgress,
+  getRequestHistory,
+} from "../controllers/requestController.js";
+
+const router = express.Router();
+
+router.post("/", protect, authorize("INTAKE"), createRequest);
+
+router.patch(
+  "/:id/status",
+  protect,
+  authorize("COORDINATOR", "TECHNICIAN"),
+  updateRequestStatus,
+);
+
+router.get(
+  "/",
+  protect,
+  authorize("INTAKE", "COORDINATOR", "TECHNICIAN"),
+  getRequests,
+);
+
+router.patch(
+  "/:id/assign",
+  protect,
+  authorize("COORDINATOR"),
+  assignTechnician,
+);
+
+router.post(
+  "/:id/progress",
+  protect,
+  authorize("TECHNICIAN"),
+  addTechnicianProgress,
+);
+
+router.get(
+  '/:id/history',
+  protect,
+  authorize('INTAKE', 'COORDINATOR', 'TECHNICIAN'),
+  getRequestHistory,
+);
+
+export default router;
