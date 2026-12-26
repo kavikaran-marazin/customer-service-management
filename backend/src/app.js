@@ -7,6 +7,7 @@ import authRoutes from './routes/authRoutes.js';
 
 const app = express();
 
+app.locals.clock = () => new Date();
 app.use(cors());
 app.use(express.json());
 app.use('/api/auth', authRoutes);
