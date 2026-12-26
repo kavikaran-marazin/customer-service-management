@@ -3,7 +3,7 @@ import crypto from "crypto";
 
 const { Pool } = pg;
 
-const pool = new Pool({
+export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
@@ -343,6 +343,8 @@ export const getRequests = async (req, res) => {
   try {
     const { priority, overdue, search, page = 1, limit = 10 } = req.query;
 
+    const asOf = req.app.locals.clock();
+
     const pageNumber = Math.max(1, parseInt(page, 10) || 1);
     const limitNumber = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const offset = (pageNumber - 1) * limitNumber;
@@ -369,16 +371,18 @@ export const getRequests = async (req, res) => {
     }
 
     if (overdue === "true") {
+      values.push(asOf);
       conditions.push(`
-        r.due_at < NOW()
+        r.due_at < $${values.length}
         AND r.status NOT IN ('RESOLVED', 'CLOSED')
       `);
     }
 
     if (overdue === "false") {
+      values.push(asOf);
       conditions.push(`
         (
-          r.due_at >= NOW()
+          r.due_at >= $${values.length}
           OR r.status IN ('RESOLVED', 'CLOSED')
         )
       `);
