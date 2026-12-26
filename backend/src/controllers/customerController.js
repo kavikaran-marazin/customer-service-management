@@ -1,11 +1,71 @@
 import "dotenv/config";
 import pg from "pg";
+import {
+  ContactPayloadError,
+  normalizeAndValidateContacts,
+} from "../utils/contactUtils.js";
 
 const { Pool } = pg;
+const CONTACT_UNIQUE_CONSTRAINT = "Contact_contact_type_normalized_value_key";
 
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
+
+const findDuplicateContacts = async (
+  queryable,
+  contacts,
+  excludedCustomerId = null,
+) => {
+  const duplicates = [];
+
+  for (const contact of contacts) {
+    const result = await queryable.query(
+      `SELECT DISTINCT c.customer_id, c.name, c.reference
+       FROM "Contact" ct
+       JOIN "Customer" c ON c.customer_id = ct.customer_id
+       WHERE ct.contact_type = $1
+         AND ct.normalized_value = $2
+         AND ($3::integer IS NULL OR ct.customer_id <> $3)
+       ORDER BY c.customer_id`,
+      [contact.contact_type, contact.normalized_value, excludedCustomerId],
+    );
+
+    if (result.rowCount > 0) {
+      duplicates.push({
+        contact_type: contact.contact_type,
+        contact_value: contact.contact_value,
+        matches: result.rows,
+      });
+    }
+  }
+
+  return duplicates;
+};
+
+const normalizeContactPayload = (contacts, res) => {
+  try {
+    return normalizeAndValidateContacts(contacts);
+  } catch (error) {
+    if (!(error instanceof ContactPayloadError)) {
+      throw error;
+    }
+
+    res.status(error.status).json({
+      success: false,
+      message: error.message,
+      ...(error.duplicates.length > 0 ? { duplicates: error.duplicates } : {}),
+    });
+    return null;
+  }
+};
+
+const duplicateContactResponse = (res, duplicates) =>
+  res.status(409).json({
+    success: false,
+    message: "Possible duplicate contacts found",
+    duplicates,
+  });
 
 export const createCustomer = async (req, res) => {
   const { reference, name, contacts = [] } = req.body;
@@ -22,82 +82,22 @@ export const createCustomer = async (req, res) => {
     });
   }
 
-  if (!Array.isArray(contacts)) {
-    return res.status(400).json({
-      success: false,
-      message: "Contacts must be an array",
-    });
-  }
-
-  const normalizedContacts = [];
-
-  for (const contact of contacts) {
-    if (
-      !contact ||
-      !["EMAIL", "PHONE"].includes(contact.contact_type) ||
-      typeof contact.contact_value !== "string"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid contact type and value are required",
-      });
-    }
-
-    const value = contact.contact_value.trim();
-
-    const normalizedValue =
-      contact.contact_type === "EMAIL"
-        ? value.toLowerCase()
-        : value.replace(/\D/g, "");
-
-    if (!value || !normalizedValue) {
-      return res.status(400).json({
-        success: false,
-        message: "Contact value cannot be empty",
-      });
-    }
-
-    normalizedContacts.push({
-      contact_type: contact.contact_type,
-      contact_value: value,
-      normalized_value: normalizedValue,
-      is_primary: Boolean(contact.is_primary),
-    });
-  }
+  const normalizedContacts = normalizeContactPayload(contacts, res);
+  if (!normalizedContacts) return;
 
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    const duplicateContacts = [];
-
-    for (const contact of normalizedContacts) {
-      const existing = await client.query(
-        `SELECT contact_id
-         FROM "Contact"
-         WHERE contact_type = $1
-         AND normalized_value = $2
-         LIMIT 1`,
-        [contact.contact_type, contact.normalized_value],
-      );
-
-      if (existing.rowCount > 0) {
-        duplicateContacts.push({
-          contact_type: contact.contact_type,
-          contact_value: contact.contact_value,
-        });
-      }
-    }
+    const duplicateContacts = await findDuplicateContacts(
+      client,
+      normalizedContacts,
+    );
 
     if (duplicateContacts.length > 0) {
       await client.query("ROLLBACK");
-
-      return res.status(409).json({
-        success: false,
-        message: "Possible duplicate contacts found",
-        duplicates: duplicateContacts,
-      });
+      return duplicateContactResponse(res, duplicateContacts);
     }
 
     const customerResult = await client.query(
@@ -135,6 +135,17 @@ export const createCustomer = async (req, res) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
+
+    if (
+      error.code === "23505" &&
+      error.constraint === CONTACT_UNIQUE_CONSTRAINT
+    ) {
+      const duplicateContacts = await findDuplicateContacts(
+        pool,
+        normalizedContacts,
+      );
+      return duplicateContactResponse(res, duplicateContacts);
+    }
 
     if (error.code === "23505") {
       return res.status(409).json({
@@ -326,48 +337,15 @@ export const updateCustomer = async (req, res) => {
   const { id } = req.params;
   const { name, contacts } = req.body;
 
-  if (typeof name !== "string" || !name.trim() || !Array.isArray(contacts)) {
+  if (typeof name !== "string" || !name.trim()) {
     return res.status(400).json({
       success: false,
-      message: "Valid customer name and contacts are required",
+      message: "A valid customer name is required",
     });
   }
 
-  const normalizedContacts = [];
-
-  for (const contact of contacts) {
-    if (
-      !contact ||
-      !["EMAIL", "PHONE"].includes(contact.contact_type) ||
-      typeof contact.contact_value !== "string"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid contact type and value are required",
-      });
-    }
-
-    const value = contact.contact_value.trim();
-
-    const normalizedValue =
-      contact.contact_type === "EMAIL"
-        ? value.toLowerCase()
-        : value.replace(/\D/g, "");
-
-    if (!value || !normalizedValue) {
-      return res.status(400).json({
-        success: false,
-        message: "Contact value cannot be empty",
-      });
-    }
-
-    normalizedContacts.push({
-      contact_type: contact.contact_type,
-      contact_value: value,
-      normalized_value: normalizedValue,
-      is_primary: Boolean(contact.is_primary),
-    });
-  }
+  const normalizedContacts = normalizeContactPayload(contacts, res);
+  if (!normalizedContacts) return;
 
   const client = await pool.connect();
 
@@ -391,35 +369,15 @@ export const updateCustomer = async (req, res) => {
       });
     }
 
-    const duplicateContacts = [];
-
-    for (const contact of normalizedContacts) {
-      const existing = await client.query(
-        `SELECT contact_id
-         FROM "Contact"
-         WHERE contact_type = $1
-           AND normalized_value = $2
-           AND customer_id != $3
-         LIMIT 1`,
-        [contact.contact_type, contact.normalized_value, id],
-      );
-
-      if (existing.rowCount > 0) {
-        duplicateContacts.push({
-          contact_type: contact.contact_type,
-          contact_value: contact.contact_value,
-        });
-      }
-    }
+    const duplicateContacts = await findDuplicateContacts(
+      client,
+      normalizedContacts,
+      Number(id),
+    );
 
     if (duplicateContacts.length > 0) {
       await client.query("ROLLBACK");
-
-      return res.status(409).json({
-        success: false,
-        message: "Possible duplicate contacts found",
-        duplicates: duplicateContacts,
-      });
+      return duplicateContactResponse(res, duplicateContacts);
     }
 
     await client.query(
@@ -459,6 +417,18 @@ export const updateCustomer = async (req, res) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
+
+    if (
+      error.code === "23505" &&
+      error.constraint === CONTACT_UNIQUE_CONSTRAINT
+    ) {
+      const duplicateContacts = await findDuplicateContacts(
+        pool,
+        normalizedContacts,
+        Number(id),
+      );
+      return duplicateContactResponse(res, duplicateContacts);
+    }
 
     console.error("Update customer error:", error);
 
