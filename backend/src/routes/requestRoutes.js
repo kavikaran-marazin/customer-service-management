@@ -17,7 +17,7 @@ router.post("/", protect, authorize("INTAKE"), createRequest);
 router.patch(
   "/:id/status",
   protect,
-  authorize("COORDINATOR", "TECHNICIAN"),
+  authorize("INTAKE", "COORDINATOR", "TECHNICIAN"),
   updateRequestStatus,
 );
 

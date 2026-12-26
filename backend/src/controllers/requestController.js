@@ -189,12 +189,15 @@ export const updateRequestStatus = async (req, res) => {
   const { id } = req.params;
   const { status, resolution_notes } = req.body;
 
-  const allowedStatuses = ["TRIAGED", "ASSIGNED", "RESOLVED", "CLOSED"];
+  const allowedStatuses = ["TRIAGED", "RESOLVED", "CLOSED"];
 
   if (!allowedStatuses.includes(status)) {
     return res.status(400).json({
       success: false,
-      message: "Invalid request status",
+      message:
+        status === "ASSIGNED"
+          ? "Requests must be assigned through the assignment endpoint"
+          : "Invalid request status",
     });
   }
 
@@ -224,7 +227,7 @@ export const updateRequestStatus = async (req, res) => {
 
     const validTransitions = {
       NEW: ["TRIAGED"],
-      TRIAGED: ["ASSIGNED"],
+      TRIAGED: [],
       ASSIGNED: ["RESOLVED"],
       RESOLVED: ["CLOSED"],
       CLOSED: [],
@@ -239,25 +242,28 @@ export const updateRequestStatus = async (req, res) => {
       });
     }
 
-    if (status === "RESOLVED" && !resolution_notes?.trim()) {
+    if (status === "TRIAGED" && req.user.role !== "INTAKE") {
       await client.query("ROLLBACK");
 
-      return res.status(400).json({
+      return res.status(403).json({
         success: false,
-        message: "Resolution notes are required",
-      });
-    }
-
-    if (status === "CLOSED" && request.status !== "RESOLVED") {
-      await client.query("ROLLBACK");
-
-      return res.status(400).json({
-        success: false,
-        message: "Only resolved requests can be closed",
+        message: "Only intake staff can triage a new request",
       });
     }
 
     if (status === "RESOLVED" && req.user.role !== "TECHNICIAN") {
+      await client.query("ROLLBACK");
+
+      return res.status(403).json({
+        success: false,
+        message: "Only the assigned technician can resolve this request",
+      });
+    }
+
+    if (
+      status === "RESOLVED" &&
+      request.assigned_staff_id !== req.user.staffId
+    ) {
       await client.query("ROLLBACK");
 
       return res.status(403).json({
@@ -277,13 +283,13 @@ export const updateRequestStatus = async (req, res) => {
 
     if (
       status === "RESOLVED" &&
-      request.assigned_staff_id !== req.user.staffId
+      (typeof resolution_notes !== "string" || !resolution_notes.trim())
     ) {
       await client.query("ROLLBACK");
 
-      return res.status(403).json({
+      return res.status(400).json({
         success: false,
-        message: "Only the assigned technician can resolve this request",
+        message: "Resolution notes are required",
       });
     }
 
@@ -517,20 +523,22 @@ export const assignTechnician = async (req, res) => {
 
     const request = requestResult.rows[0];
 
-    if (!["NEW", "TRIAGED"].includes(request.status)) {
+    if (request.status !== "TRIAGED") {
       await client.query("ROLLBACK");
       return res.status(400).json({
         success: false,
-        message: "Only NEW or TRIAGED requests can be assigned",
+        message: "Only triaged requests can be assigned",
       });
     }
 
     const technicianResult = await client.query(
-      `SELECT staff_id
-       FROM "Staff"
-       WHERE staff_id = $1
-         AND role = 'TECHNICIAN'
-         AND is_active = TRUE`,
+      `SELECT s.staff_id
+       FROM "Staff" s
+       JOIN "User" u ON u.user_id = s.user_id
+       WHERE s.staff_id = $1
+         AND s.role = 'TECHNICIAN'
+         AND s.is_active = TRUE
+         AND u.is_active = TRUE`,
       [technician_id],
     );
 
