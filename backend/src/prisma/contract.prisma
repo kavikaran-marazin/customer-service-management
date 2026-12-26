@@ -152,6 +152,7 @@ model RequestEvent {
   from_status    String?
   to_status      String?
   event_notes    String?
+  work_minutes   Int?
   created_at     DateTime @default(now()) @onCreate(now())
 
   request        Request  @relation(fields: [request_id], references: [request_id])
