@@ -6,6 +6,8 @@ import {
   updateRequest,
   updateRequestStatus,
   getRequests,
+  getRequestById,
+  getActiveTechnicians,
   assignTechnician,
   addTechnicianProgress,
   getRequestHistory,
@@ -15,13 +17,11 @@ const router = express.Router();
 
 router.post("/", protect, authorize("INTAKE"), createRequest);
 
-router.patch("/:id", protect, authorize("INTAKE"), updateRequest);
-
-router.patch(
-  "/:id/status",
+router.get(
+  "/technicians",
   protect,
-  authorize("INTAKE", "COORDINATOR", "TECHNICIAN"),
-  updateRequestStatus,
+  authorize("COORDINATOR"),
+  getActiveTechnicians,
 );
 
 router.get(
@@ -29,6 +29,22 @@ router.get(
   protect,
   authorize("INTAKE", "COORDINATOR", "TECHNICIAN"),
   getRequests,
+);
+
+router.get(
+  "/:id",
+  protect,
+  authorize("INTAKE", "COORDINATOR", "TECHNICIAN"),
+  getRequestById,
+);
+
+router.patch("/:id", protect, authorize("INTAKE"), updateRequest);
+
+router.patch(
+  "/:id/status",
+  protect,
+  authorize("INTAKE", "COORDINATOR", "TECHNICIAN"),
+  updateRequestStatus,
 );
 
 router.patch(
