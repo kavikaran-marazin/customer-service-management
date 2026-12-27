@@ -1,0 +1,1656 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.Contact",
+    "label": "Create table \"Contact\"",
+    "summary": "Creates table \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Contact\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Contact\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Contact\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Contact\"",
+        "sql": "CREATE TABLE \"public\".\"Contact\" (\n  \"contact_id\" SERIAL NOT NULL,\n  \"contact_type\" text NOT NULL,\n  \"contact_value\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"customer_id\" int4 NOT NULL,\n  \"is_primary\" bool DEFAULT false NOT NULL,\n  \"normalized_value\" text NOT NULL,\n  PRIMARY KEY (\"contact_id\"),\n  CONSTRAINT \"Contact_contact_type_check_501e63b2\" CHECK (\"contact_type\" IN ('EMAIL', 'PHONE'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Contact\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Contact\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Contact\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Customer",
+    "label": "Create table \"Customer\"",
+    "summary": "Creates table \"Customer\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Customer"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Customer\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Customer\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Customer\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Customer\"",
+        "sql": "CREATE TABLE \"public\".\"Customer\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"customer_id\" SERIAL NOT NULL,\n  \"name\" text NOT NULL,\n  \"reference\" text NOT NULL,\n  \"status\" text DEFAULT 'ACTIVE' NOT NULL,\n  \"updated_at\" timestamptz(3) NOT NULL,\n  PRIMARY KEY (\"customer_id\"),\n  CONSTRAINT \"Customer_status_check_ee520df2\" CHECK (\"status\" IN ('ACTIVE', 'INACTIVE'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Customer\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Customer\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Customer\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Request",
+    "label": "Create table \"Request\"",
+    "summary": "Creates table \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Request\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Request\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Request\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Request\"",
+        "sql": "CREATE TABLE \"public\".\"Request\" (\n  \"assigned_staff_id\" int4,\n  \"category\" text NOT NULL,\n  \"client_request_id\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"created_by_staff_id\" int4 NOT NULL,\n  \"customer_id\" int4 NOT NULL,\n  \"description\" text NOT NULL,\n  \"due_at\" timestamptz(3) NOT NULL,\n  \"location_id\" int4 NOT NULL,\n  \"priority\" text NOT NULL,\n  \"request_id\" SERIAL NOT NULL,\n  \"request_ref\" text NOT NULL,\n  \"resolution_notes\" text,\n  \"resolved_at\" timestamptz(3),\n  \"sla_hours\" int4 NOT NULL,\n  \"status\" text DEFAULT 'NEW' NOT NULL,\n  \"title\" text NOT NULL,\n  PRIMARY KEY (\"request_id\"),\n  CONSTRAINT \"Request_priority_check_e48ec53a\" CHECK (\"priority\" IN ('URGENT', 'NORMAL', 'LOW')),\n  CONSTRAINT \"Request_status_check_0c06f75a\" CHECK (\"status\" IN ('NEW', 'TRIAGED', 'ASSIGNED', 'RESOLVED', 'CLOSED')),\n  CONSTRAINT \"request_priority_sla_check_5109d1dd\" CHECK ((priority = 'URGENT' AND sla_hours = 4) OR (priority = 'NORMAL' AND sla_hours = 24) OR (priority = 'LOW' AND sla_hours = 72)),\n  CONSTRAINT \"request_resolution_notes_check_579bd5d7\" CHECK (status NOT IN ('RESOLVED', 'CLOSED') OR (resolution_notes IS NOT NULL AND length(trim(resolution_notes)) > 0))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Request\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Request\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Request\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.RequestEvent",
+    "label": "Create table \"RequestEvent\"",
+    "summary": "Creates table \"RequestEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "RequestEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"RequestEvent\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"RequestEvent\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"RequestEvent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"RequestEvent\"",
+        "sql": "CREATE TABLE \"public\".\"RequestEvent\" (\n  \"actor_staff_id\" int4 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"event_id\" SERIAL NOT NULL,\n  \"event_notes\" text,\n  \"event_type\" text NOT NULL,\n  \"from_status\" text,\n  \"request_id\" int4 NOT NULL,\n  \"to_status\" text,\n  \"work_minutes\" int4,\n  PRIMARY KEY (\"event_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"RequestEvent\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"RequestEvent\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"RequestEvent\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ServiceLocation",
+    "label": "Create table \"ServiceLocation\"",
+    "summary": "Creates table \"ServiceLocation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ServiceLocation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ServiceLocation\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceLocation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ServiceLocation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ServiceLocation\"",
+        "sql": "CREATE TABLE \"public\".\"ServiceLocation\" (\n  \"address\" text NOT NULL,\n  \"contact_name\" text,\n  \"contact_phone\" text,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"customer_id\" int4 NOT NULL,\n  \"is_active\" bool DEFAULT true NOT NULL,\n  \"label\" text NOT NULL,\n  \"location_id\" SERIAL NOT NULL,\n  PRIMARY KEY (\"location_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ServiceLocation\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceLocation\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ServiceLocation\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Staff",
+    "label": "Create table \"Staff\"",
+    "summary": "Creates table \"Staff\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Staff"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Staff\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Staff\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Staff\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Staff\"",
+        "sql": "CREATE TABLE \"public\".\"Staff\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"is_active\" bool DEFAULT true NOT NULL,\n  \"role\" text NOT NULL,\n  \"staff_id\" SERIAL NOT NULL,\n  \"staff_ref\" text NOT NULL,\n  \"updated_at\" timestamptz(3) NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  PRIMARY KEY (\"staff_id\"),\n  CONSTRAINT \"Staff_role_check_906f092d\" CHECK (\"role\" IN ('INTAKE', 'COORDINATOR', 'TECHNICIAN'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Staff\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Staff\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Staff\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.User",
+    "label": "Create table \"User\"",
+    "summary": "Creates table \"User\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "User"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"User\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"User\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"User\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"User\"",
+        "sql": "CREATE TABLE \"public\".\"User\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"email\" text NOT NULL,\n  \"is_active\" bool DEFAULT true NOT NULL,\n  \"password_hash\" text NOT NULL,\n  \"updated_at\" timestamptz(3) NOT NULL,\n  \"user_id\" SERIAL NOT NULL,\n  PRIMARY KEY (\"user_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"User\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"User\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"User\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.Customer.Customer_reference_key",
+    "label": "Add unique constraint on \"Customer\" (reference)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Customer_reference_key",
+        "table": "Customer"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Customer_reference_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Customer_reference_key",
+          "public",
+          "\"public\".\"Customer\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Customer_reference_key\" on \"Customer\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Customer_reference_key\"",
+        "sql": "ALTER TABLE \"public\".\"Customer\" ADD CONSTRAINT \"Customer_reference_key\" UNIQUE (\"reference\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Customer_reference_key\" exists on (reference)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Customer_reference_key",
+          "public",
+          "\"public\".\"Customer\"",
+          "u",
+          "[\"reference\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Request.Request_client_request_id_key",
+    "label": "Add unique constraint on \"Request\" (client_request_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Request_client_request_id_key",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Request_client_request_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Request_client_request_id_key",
+          "public",
+          "\"public\".\"Request\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Request_client_request_id_key\" on \"Request\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Request_client_request_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"Request\" ADD CONSTRAINT \"Request_client_request_id_key\" UNIQUE (\"client_request_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Request_client_request_id_key\" exists on (client_request_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Request_client_request_id_key",
+          "public",
+          "\"public\".\"Request\"",
+          "u",
+          "[\"client_request_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Request.Request_request_ref_key",
+    "label": "Add unique constraint on \"Request\" (request_ref)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Request_request_ref_key",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Request_request_ref_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Request_request_ref_key",
+          "public",
+          "\"public\".\"Request\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Request_request_ref_key\" on \"Request\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Request_request_ref_key\"",
+        "sql": "ALTER TABLE \"public\".\"Request\" ADD CONSTRAINT \"Request_request_ref_key\" UNIQUE (\"request_ref\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Request_request_ref_key\" exists on (request_ref)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Request_request_ref_key",
+          "public",
+          "\"public\".\"Request\"",
+          "u",
+          "[\"request_ref\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.ServiceLocation.ServiceLocation_location_id_customer_id_key",
+    "label": "Add unique constraint on \"ServiceLocation\" (location_id, customer_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ServiceLocation_location_id_customer_id_key",
+        "table": "ServiceLocation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ServiceLocation_location_id_customer_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ServiceLocation_location_id_customer_id_key",
+          "public",
+          "\"public\".\"ServiceLocation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ServiceLocation_location_id_customer_id_key\" on \"ServiceLocation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ServiceLocation_location_id_customer_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"ServiceLocation\" ADD CONSTRAINT \"ServiceLocation_location_id_customer_id_key\" UNIQUE (\"location_id\", \"customer_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"ServiceLocation_location_id_customer_id_key\" exists on (location_id, customer_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "ServiceLocation_location_id_customer_id_key",
+          "public",
+          "\"public\".\"ServiceLocation\"",
+          "u",
+          "[\"location_id\",\"customer_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Staff.Staff_staff_ref_key",
+    "label": "Add unique constraint on \"Staff\" (staff_ref)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Staff_staff_ref_key",
+        "table": "Staff"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Staff_staff_ref_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Staff_staff_ref_key",
+          "public",
+          "\"public\".\"Staff\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Staff_staff_ref_key\" on \"Staff\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Staff_staff_ref_key\"",
+        "sql": "ALTER TABLE \"public\".\"Staff\" ADD CONSTRAINT \"Staff_staff_ref_key\" UNIQUE (\"staff_ref\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Staff_staff_ref_key\" exists on (staff_ref)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Staff_staff_ref_key",
+          "public",
+          "\"public\".\"Staff\"",
+          "u",
+          "[\"staff_ref\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Staff.Staff_user_id_key",
+    "label": "Add unique constraint on \"Staff\" (user_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Staff_user_id_key",
+        "table": "Staff"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Staff_user_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Staff_user_id_key",
+          "public",
+          "\"public\".\"Staff\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Staff_user_id_key\" on \"Staff\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Staff_user_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"Staff\" ADD CONSTRAINT \"Staff_user_id_key\" UNIQUE (\"user_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Staff_user_id_key\" exists on (user_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Staff_user_id_key",
+          "public",
+          "\"public\".\"Staff\"",
+          "u",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.User.User_email_key",
+    "label": "Add unique constraint on \"User\" (email)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "User_email_key",
+        "table": "User"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"User_email_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "User_email_key",
+          "public",
+          "\"public\".\"User\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"User_email_key\" on \"User\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"User_email_key\"",
+        "sql": "ALTER TABLE \"public\".\"User\" ADD CONSTRAINT \"User_email_key\" UNIQUE (\"email\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"User_email_key\" exists on (email)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "User_email_key",
+          "public",
+          "\"public\".\"User\"",
+          "u",
+          "[\"email\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Contact.Contact_customer_id_idx_e16dfa6b",
+    "label": "Create index \"Contact_customer_id_idx_e16dfa6b\" on \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Contact_customer_id_idx_e16dfa6b",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Contact_customer_id_idx_e16dfa6b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Contact_customer_id_idx_e16dfa6b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Contact_customer_id_idx_e16dfa6b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Contact_customer_id_idx_e16dfa6b\"",
+        "sql": "CREATE INDEX \"Contact_customer_id_idx_e16dfa6b\" ON \"public\".\"Contact\" (\"customer_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Contact_customer_id_idx_e16dfa6b\" exists on \"Contact\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Contact_customer_id_idx_e16dfa6b\"",
+          "i",
+          "I",
+          "\"public\".\"Contact\"",
+          "btree",
+          "[\"customer_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Request.Request_assigned_staff_id_idx_ce429edc",
+    "label": "Create index \"Request_assigned_staff_id_idx_ce429edc\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Request_assigned_staff_id_idx_ce429edc",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Request_assigned_staff_id_idx_ce429edc\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Request_assigned_staff_id_idx_ce429edc\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Request_assigned_staff_id_idx_ce429edc\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Request_assigned_staff_id_idx_ce429edc\"",
+        "sql": "CREATE INDEX \"Request_assigned_staff_id_idx_ce429edc\" ON \"public\".\"Request\" (\"assigned_staff_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Request_assigned_staff_id_idx_ce429edc\" exists on \"Request\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Request_assigned_staff_id_idx_ce429edc\"",
+          "i",
+          "I",
+          "\"public\".\"Request\"",
+          "btree",
+          "[\"assigned_staff_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Request.Request_assigned_staff_status_idx_2e1eda85",
+    "label": "Create index \"Request_assigned_staff_status_idx_2e1eda85\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Request_assigned_staff_status_idx_2e1eda85",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Request_assigned_staff_status_idx_2e1eda85\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Request_assigned_staff_status_idx_2e1eda85\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Request_assigned_staff_status_idx_2e1eda85\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Request_assigned_staff_status_idx_2e1eda85\"",
+        "sql": "CREATE INDEX \"Request_assigned_staff_status_idx_2e1eda85\" ON \"public\".\"Request\" (\"assigned_staff_id\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Request_assigned_staff_status_idx_2e1eda85\" exists on \"Request\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Request_assigned_staff_status_idx_2e1eda85\"",
+          "i",
+          "I",
+          "\"public\".\"Request\"",
+          "btree",
+          "[\"assigned_staff_id\",\"status\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Request.Request_created_by_staff_id_idx_5f13f382",
+    "label": "Create index \"Request_created_by_staff_id_idx_5f13f382\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Request_created_by_staff_id_idx_5f13f382",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Request_created_by_staff_id_idx_5f13f382\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Request_created_by_staff_id_idx_5f13f382\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Request_created_by_staff_id_idx_5f13f382\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Request_created_by_staff_id_idx_5f13f382\"",
+        "sql": "CREATE INDEX \"Request_created_by_staff_id_idx_5f13f382\" ON \"public\".\"Request\" (\"created_by_staff_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Request_created_by_staff_id_idx_5f13f382\" exists on \"Request\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Request_created_by_staff_id_idx_5f13f382\"",
+          "i",
+          "I",
+          "\"public\".\"Request\"",
+          "btree",
+          "[\"created_by_staff_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Request.Request_customer_id_idx_e16dfa6b",
+    "label": "Create index \"Request_customer_id_idx_e16dfa6b\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Request_customer_id_idx_e16dfa6b",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Request_customer_id_idx_e16dfa6b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Request_customer_id_idx_e16dfa6b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Request_customer_id_idx_e16dfa6b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Request_customer_id_idx_e16dfa6b\"",
+        "sql": "CREATE INDEX \"Request_customer_id_idx_e16dfa6b\" ON \"public\".\"Request\" (\"customer_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Request_customer_id_idx_e16dfa6b\" exists on \"Request\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Request_customer_id_idx_e16dfa6b\"",
+          "i",
+          "I",
+          "\"public\".\"Request\"",
+          "btree",
+          "[\"customer_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Request.Request_location_id_customer_id_idx_332f7511",
+    "label": "Create index \"Request_location_id_customer_id_idx_332f7511\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Request_location_id_customer_id_idx_332f7511",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Request_location_id_customer_id_idx_332f7511\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Request_location_id_customer_id_idx_332f7511\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Request_location_id_customer_id_idx_332f7511\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Request_location_id_customer_id_idx_332f7511\"",
+        "sql": "CREATE INDEX \"Request_location_id_customer_id_idx_332f7511\" ON \"public\".\"Request\" (\"location_id\", \"customer_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Request_location_id_customer_id_idx_332f7511\" exists on \"Request\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Request_location_id_customer_id_idx_332f7511\"",
+          "i",
+          "I",
+          "\"public\".\"Request\"",
+          "btree",
+          "[\"location_id\",\"customer_id\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Request.Request_status_due_at_idx_4934f71d",
+    "label": "Create index \"Request_status_due_at_idx_4934f71d\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Request_status_due_at_idx_4934f71d",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Request_status_due_at_idx_4934f71d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Request_status_due_at_idx_4934f71d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Request_status_due_at_idx_4934f71d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Request_status_due_at_idx_4934f71d\"",
+        "sql": "CREATE INDEX \"Request_status_due_at_idx_4934f71d\" ON \"public\".\"Request\" (\"status\", \"due_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Request_status_due_at_idx_4934f71d\" exists on \"Request\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Request_status_due_at_idx_4934f71d\"",
+          "i",
+          "I",
+          "\"public\".\"Request\"",
+          "btree",
+          "[\"status\",\"due_at\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.RequestEvent.RequestEvent_actor_staff_id_idx_8aed14bd",
+    "label": "Create index \"RequestEvent_actor_staff_id_idx_8aed14bd\" on \"RequestEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "RequestEvent_actor_staff_id_idx_8aed14bd",
+        "table": "RequestEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"RequestEvent_actor_staff_id_idx_8aed14bd\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"RequestEvent_actor_staff_id_idx_8aed14bd\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"RequestEvent_actor_staff_id_idx_8aed14bd\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"RequestEvent_actor_staff_id_idx_8aed14bd\"",
+        "sql": "CREATE INDEX \"RequestEvent_actor_staff_id_idx_8aed14bd\" ON \"public\".\"RequestEvent\" (\"actor_staff_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"RequestEvent_actor_staff_id_idx_8aed14bd\" exists on \"RequestEvent\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"RequestEvent_actor_staff_id_idx_8aed14bd\"",
+          "i",
+          "I",
+          "\"public\".\"RequestEvent\"",
+          "btree",
+          "[\"actor_staff_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.RequestEvent.RequestEvent_request_id_idx_0aa129e0",
+    "label": "Create index \"RequestEvent_request_id_idx_0aa129e0\" on \"RequestEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "RequestEvent_request_id_idx_0aa129e0",
+        "table": "RequestEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"RequestEvent_request_id_idx_0aa129e0\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"RequestEvent_request_id_idx_0aa129e0\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"RequestEvent_request_id_idx_0aa129e0\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"RequestEvent_request_id_idx_0aa129e0\"",
+        "sql": "CREATE INDEX \"RequestEvent_request_id_idx_0aa129e0\" ON \"public\".\"RequestEvent\" (\"request_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"RequestEvent_request_id_idx_0aa129e0\" exists on \"RequestEvent\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"RequestEvent_request_id_idx_0aa129e0\"",
+          "i",
+          "I",
+          "\"public\".\"RequestEvent\"",
+          "btree",
+          "[\"request_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ServiceLocation.ServiceLocation_customer_id_idx_e16dfa6b",
+    "label": "Create index \"ServiceLocation_customer_id_idx_e16dfa6b\" on \"ServiceLocation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ServiceLocation_customer_id_idx_e16dfa6b",
+        "table": "ServiceLocation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ServiceLocation_customer_id_idx_e16dfa6b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceLocation_customer_id_idx_e16dfa6b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ServiceLocation_customer_id_idx_e16dfa6b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ServiceLocation_customer_id_idx_e16dfa6b\"",
+        "sql": "CREATE INDEX \"ServiceLocation_customer_id_idx_e16dfa6b\" ON \"public\".\"ServiceLocation\" (\"customer_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ServiceLocation_customer_id_idx_e16dfa6b\" exists on \"ServiceLocation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceLocation_customer_id_idx_e16dfa6b\"",
+          "i",
+          "I",
+          "\"public\".\"ServiceLocation\"",
+          "btree",
+          "[\"customer_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Contact.Contact_customer_id_fkey",
+    "label": "Add foreign key \"Contact_customer_id_fkey\" on \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Contact_customer_id_fkey",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Contact_customer_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Contact_customer_id_fkey",
+          "public",
+          "\"public\".\"Contact\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Contact_customer_id_fkey\" on \"Contact\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Contact_customer_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Contact\"\nADD CONSTRAINT \"Contact_customer_id_fkey\"\nFOREIGN KEY (\"customer_id\")\nREFERENCES \"public\".\"Customer\" (\"customer_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Contact_customer_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Contact_customer_id_fkey",
+          "public",
+          "\"public\".\"Contact\"",
+          "f",
+          "[\"customer_id\"]",
+          "\"public\".\"Customer\"",
+          "[\"customer_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Request.Request_assigned_staff_id_fkey",
+    "label": "Add foreign key \"Request_assigned_staff_id_fkey\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Request_assigned_staff_id_fkey",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Request_assigned_staff_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Request_assigned_staff_id_fkey",
+          "public",
+          "\"public\".\"Request\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Request_assigned_staff_id_fkey\" on \"Request\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Request_assigned_staff_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Request\"\nADD CONSTRAINT \"Request_assigned_staff_id_fkey\"\nFOREIGN KEY (\"assigned_staff_id\")\nREFERENCES \"public\".\"Staff\" (\"staff_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Request_assigned_staff_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Request_assigned_staff_id_fkey",
+          "public",
+          "\"public\".\"Request\"",
+          "f",
+          "[\"assigned_staff_id\"]",
+          "\"public\".\"Staff\"",
+          "[\"staff_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Request.Request_created_by_staff_id_fkey",
+    "label": "Add foreign key \"Request_created_by_staff_id_fkey\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Request_created_by_staff_id_fkey",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Request_created_by_staff_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Request_created_by_staff_id_fkey",
+          "public",
+          "\"public\".\"Request\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Request_created_by_staff_id_fkey\" on \"Request\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Request_created_by_staff_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Request\"\nADD CONSTRAINT \"Request_created_by_staff_id_fkey\"\nFOREIGN KEY (\"created_by_staff_id\")\nREFERENCES \"public\".\"Staff\" (\"staff_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Request_created_by_staff_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Request_created_by_staff_id_fkey",
+          "public",
+          "\"public\".\"Request\"",
+          "f",
+          "[\"created_by_staff_id\"]",
+          "\"public\".\"Staff\"",
+          "[\"staff_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Request.Request_customer_id_fkey",
+    "label": "Add foreign key \"Request_customer_id_fkey\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Request_customer_id_fkey",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Request_customer_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Request_customer_id_fkey",
+          "public",
+          "\"public\".\"Request\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Request_customer_id_fkey\" on \"Request\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Request_customer_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Request\"\nADD CONSTRAINT \"Request_customer_id_fkey\"\nFOREIGN KEY (\"customer_id\")\nREFERENCES \"public\".\"Customer\" (\"customer_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Request_customer_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Request_customer_id_fkey",
+          "public",
+          "\"public\".\"Request\"",
+          "f",
+          "[\"customer_id\"]",
+          "\"public\".\"Customer\"",
+          "[\"customer_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Request.Request_location_id_customer_id_fkey",
+    "label": "Add foreign key \"Request_location_id_customer_id_fkey\" on \"Request\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Request_location_id_customer_id_fkey",
+        "table": "Request"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Request_location_id_customer_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Request_location_id_customer_id_fkey",
+          "public",
+          "\"public\".\"Request\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Request_location_id_customer_id_fkey\" on \"Request\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Request_location_id_customer_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Request\"\nADD CONSTRAINT \"Request_location_id_customer_id_fkey\"\nFOREIGN KEY (\"location_id\", \"customer_id\")\nREFERENCES \"public\".\"ServiceLocation\" (\"location_id\", \"customer_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Request_location_id_customer_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Request_location_id_customer_id_fkey",
+          "public",
+          "\"public\".\"Request\"",
+          "f",
+          "[\"location_id\",\"customer_id\"]",
+          "\"public\".\"ServiceLocation\"",
+          "[\"location_id\",\"customer_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.RequestEvent.RequestEvent_actor_staff_id_fkey",
+    "label": "Add foreign key \"RequestEvent_actor_staff_id_fkey\" on \"RequestEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "RequestEvent_actor_staff_id_fkey",
+        "table": "RequestEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"RequestEvent_actor_staff_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "RequestEvent_actor_staff_id_fkey",
+          "public",
+          "\"public\".\"RequestEvent\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"RequestEvent_actor_staff_id_fkey\" on \"RequestEvent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"RequestEvent_actor_staff_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"RequestEvent\"\nADD CONSTRAINT \"RequestEvent_actor_staff_id_fkey\"\nFOREIGN KEY (\"actor_staff_id\")\nREFERENCES \"public\".\"Staff\" (\"staff_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"RequestEvent_actor_staff_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "RequestEvent_actor_staff_id_fkey",
+          "public",
+          "\"public\".\"RequestEvent\"",
+          "f",
+          "[\"actor_staff_id\"]",
+          "\"public\".\"Staff\"",
+          "[\"staff_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.RequestEvent.RequestEvent_request_id_fkey",
+    "label": "Add foreign key \"RequestEvent_request_id_fkey\" on \"RequestEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "RequestEvent_request_id_fkey",
+        "table": "RequestEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"RequestEvent_request_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "RequestEvent_request_id_fkey",
+          "public",
+          "\"public\".\"RequestEvent\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"RequestEvent_request_id_fkey\" on \"RequestEvent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"RequestEvent_request_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"RequestEvent\"\nADD CONSTRAINT \"RequestEvent_request_id_fkey\"\nFOREIGN KEY (\"request_id\")\nREFERENCES \"public\".\"Request\" (\"request_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"RequestEvent_request_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "RequestEvent_request_id_fkey",
+          "public",
+          "\"public\".\"RequestEvent\"",
+          "f",
+          "[\"request_id\"]",
+          "\"public\".\"Request\"",
+          "[\"request_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ServiceLocation.ServiceLocation_customer_id_fkey",
+    "label": "Add foreign key \"ServiceLocation_customer_id_fkey\" on \"ServiceLocation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ServiceLocation_customer_id_fkey",
+        "table": "ServiceLocation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ServiceLocation_customer_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ServiceLocation_customer_id_fkey",
+          "public",
+          "\"public\".\"ServiceLocation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ServiceLocation_customer_id_fkey\" on \"ServiceLocation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ServiceLocation_customer_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ServiceLocation\"\nADD CONSTRAINT \"ServiceLocation_customer_id_fkey\"\nFOREIGN KEY (\"customer_id\")\nREFERENCES \"public\".\"Customer\" (\"customer_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ServiceLocation_customer_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ServiceLocation_customer_id_fkey",
+          "public",
+          "\"public\".\"ServiceLocation\"",
+          "f",
+          "[\"customer_id\"]",
+          "\"public\".\"Customer\"",
+          "[\"customer_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Staff.Staff_user_id_fkey",
+    "label": "Add foreign key \"Staff_user_id_fkey\" on \"Staff\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Staff_user_id_fkey",
+        "table": "Staff"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Staff_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Staff_user_id_fkey",
+          "public",
+          "\"public\".\"Staff\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Staff_user_id_fkey\" on \"Staff\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Staff_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Staff\"\nADD CONSTRAINT \"Staff_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"User\" (\"user_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Staff_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Staff_user_id_fkey",
+          "public",
+          "\"public\".\"Staff\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"User\"",
+          "[\"user_id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]
