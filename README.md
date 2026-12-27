@@ -250,3 +250,13 @@ For the assessment recording and supporting evidence, include relevant API respo
 - The test database is isolated from the development database.
 - Default seeded credentials are for development and demonstration purposes only.
 - Production deployment configuration, production secrets and infrastructure must be configured separately.
+
+### AI and Development Tool Assistance
+
+AI-assisted tools, including ChatGPT and Antigravity, were used during the development process to support technical research, code explanations, debugging, code review, test case development, and technical documentation.
+
+All AI-generated suggestions and outputs were reviewed, evaluated, and tested before being incorporated into the project. The final implementation and verification were carried out by the developer, who takes responsibility for the submitted work.
+
+## Project Demonstration
+
+[Watch the Customer and Service Request Management Demo](https://drive.google.com/file/d/1LscFMpe08WE1Vfu1AezfOZPPe6eujpR8/view?usp=sharing)
