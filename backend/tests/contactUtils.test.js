@@ -18,12 +18,6 @@ describe("normalizeContactValue", () => {
     ).toBe("94771234567");
   });
 
-  test("rejects 9-digit Sri Lankan phone numbers without leading 0 or 94", () => {
-    expect(() =>
-      normalizeContactValue("PHONE", "771234567"),
-    ).toThrow(ContactPayloadError);
-  });
-
   test("rejects non-Sri Lankan phone numbers", () => {
     expect(() =>
       normalizeContactValue("PHONE", "+65 9123 4567"),

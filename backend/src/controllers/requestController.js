@@ -22,6 +22,23 @@ const REQUEST_EDITABLE_FIELDS = new Set([
   "priority",
 ]);
 
+const parsePositiveInt = (value) => {
+  if (typeof value === "number") {
+    return Number.isInteger(value) && value > 0 && value <= 2147483647
+      ? value
+      : null;
+  }
+
+  if (typeof value !== "string" || !/^\d+$/.test(value)) {
+    return null;
+  }
+
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2147483647
+    ? parsed
+    : null;
+};
+
 export const createRequest = async (req, res) => {
   const {
     customer_id,
@@ -36,15 +53,29 @@ export const createRequest = async (req, res) => {
   if (
     !customer_id ||
     !location_id ||
-    !category?.trim() ||
-    !title?.trim() ||
-    !description?.trim() ||
+    typeof category !== "string" ||
+    !category.trim() ||
+    typeof title !== "string" ||
+    !title.trim() ||
+    typeof description !== "string" ||
+    !description.trim() ||
     !priority ||
-    !client_request_id?.trim()
+    typeof client_request_id !== "string" ||
+    !client_request_id.trim()
   ) {
     return res.status(400).json({
       success: false,
       message: "All request fields are required",
+    });
+  }
+
+  const parsedCustomerId = parsePositiveInt(customer_id);
+  const parsedLocationId = parsePositiveInt(location_id);
+
+  if (!parsedCustomerId || !parsedLocationId) {
+    return res.status(400).json({
+      success: false,
+      message: "Customer ID and location ID must be positive integers",
     });
   }
 
@@ -56,6 +87,9 @@ export const createRequest = async (req, res) => {
       message: "Priority must be URGENT, NORMAL or LOW",
     });
   }
+
+  const createdAt = req.app.locals.clock();
+  const dueAt = new Date(createdAt.getTime() + slaHours * 60 * 60 * 1000);
 
   const client = await pool.connect();
 
@@ -90,7 +124,7 @@ export const createRequest = async (req, res) => {
          AND sl.customer_id = $2
          AND sl.is_active = TRUE
          AND c.status = 'ACTIVE'`,
-      [location_id, customer_id],
+      [parsedLocationId, parsedCustomerId],
     );
 
     if (locationResult.rowCount === 0) {
@@ -117,26 +151,25 @@ export const createRequest = async (req, res) => {
          description,
          priority,
          sla_hours,
+         created_at,
          due_at
        )
-       VALUES (
-         $1, $2, $3, $4, $5, $6, $7, $8, $9,
-         $10,
-         NOW() + ($10::integer * INTERVAL '1 hour')
-       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (client_request_id) DO NOTHING
        RETURNING *`,
       [
         requestRef,
         client_request_id.trim(),
-        customer_id,
-        location_id,
+        parsedCustomerId,
+        parsedLocationId,
         req.user.staffId,
         category.trim(),
         title.trim(),
         description.trim(),
         priority,
         slaHours,
+        createdAt,
+        dueAt,
       ],
     );
 
@@ -162,8 +195,8 @@ export const createRequest = async (req, res) => {
 
     await client.query(
       `INSERT INTO "RequestEvent"
-       (request_id, actor_staff_id, event_type, to_status, event_notes)
-       VALUES ($1, $2, $3, $4, $5)`,
+       (request_id, actor_staff_id, event_type, to_status, event_notes, created_at)
+       VALUES ($1, $2, $3, $4, $5, clock_timestamp())`,
       [
         request.request_id,
         req.user.staffId,
@@ -426,7 +459,14 @@ export const updateRequest = async (req, res) => {
 };
 
 export const updateRequestStatus = async (req, res) => {
-  const { id } = req.params;
+  const id = parsePositiveInt(req.params.id);
+  if (!id) {
+    return res.status(400).json({
+      success: false,
+      message: "Request ID must be a positive integer",
+    });
+  }
+
   const { status, resolution_notes } = req.body;
 
   const allowedStatuses = ["TRIAGED", "RESOLVED", "CLOSED"];
@@ -585,25 +625,75 @@ export const updateRequestStatus = async (req, res) => {
   }
 };
 
+
 export const getRequests = async (req, res) => {
   try {
-    const { priority, overdue, search, page = 1, limit = 10 } = req.query;
+    const {
+      priority,
+      status,
+      overdue,
+      search,
+      page = "1",
+      limit = "10",
+    } = req.query;
+
+    // Validate pagination parameters.
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
+
+    if (
+      !Number.isSafeInteger(pageNumber) ||
+      pageNumber < 1 ||
+      !Number.isSafeInteger(limitNumber) ||
+      limitNumber < 1 ||
+      limitNumber > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pagination parameters",
+      });
+    }
+
+    const offset = (pageNumber - 1) * limitNumber;
+
+    if (!Number.isSafeInteger(offset)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pagination parameters",
+      });
+    }
 
     const asOf = req.app.locals.clock();
-
-    const pageNumber = Math.max(1, parseInt(page, 10) || 1);
-    const limitNumber = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
-    const offset = (pageNumber - 1) * limitNumber;
 
     const conditions = [];
     const values = [];
 
+    // Filter by request status.
+    if (status) {
+      if (
+        !["NEW", "TRIAGED", "ASSIGNED", "RESOLVED", "CLOSED"].includes(status)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid status filter",
+        });
+      }
+
+      values.push(status);
+      conditions.push(`r.status = $${values.length}`);
+    }
+
+    // Technicians can only view their assigned requests.
     if (req.user.role === "TECHNICIAN") {
       values.push(req.user.staffId);
       conditions.push(`r.assigned_staff_id = $${values.length}`);
-      conditions.push(`r.status NOT IN ('RESOLVED', 'CLOSED')`);
+
+      if (!status) {
+        conditions.push(`r.status NOT IN ('RESOLVED', 'CLOSED')`);
+      }
     }
 
+    // Filter by priority.
     if (priority) {
       if (!["URGENT", "NORMAL", "LOW"].includes(priority)) {
         return res.status(400).json({
@@ -616,6 +706,7 @@ export const getRequests = async (req, res) => {
       conditions.push(`r.priority = $${values.length}`);
     }
 
+    // Filter overdue requests.
     if (overdue === "true") {
       values.push(asOf);
       conditions.push(`
@@ -624,6 +715,7 @@ export const getRequests = async (req, res) => {
       `);
     }
 
+    // Filter non-overdue requests.
     if (overdue === "false") {
       values.push(asOf);
       conditions.push(`
@@ -634,7 +726,8 @@ export const getRequests = async (req, res) => {
       `);
     }
 
-    if (search?.trim()) {
+    // Search by request reference, customer, location, title or category.
+    if (typeof search === "string" && search.trim()) {
       values.push(`%${search.trim()}%`);
       conditions.push(`
         (
@@ -642,6 +735,7 @@ export const getRequests = async (req, res) => {
           OR c.name ILIKE $${values.length}
           OR sl.label ILIKE $${values.length}
           OR r.title ILIKE $${values.length}
+          OR r.category ILIKE $${values.length}
         )
       `);
     }
@@ -650,27 +744,29 @@ export const getRequests = async (req, res) => {
       ? `WHERE ${conditions.join(" AND ")}`
       : "";
 
+    // Get total matching request count.
     const countResult = await pool.query(
       `SELECT COUNT(*)::integer AS total
        FROM "Request" r
        JOIN "Customer" c ON c.customer_id = r.customer_id
        JOIN "ServiceLocation" sl ON sl.location_id = r.location_id
        ${whereClause}`,
-      values,
+      values
     );
 
     const total = countResult.rows[0].total;
 
+    // Get status counts using the same active filters.
     const statusCountsResult = await pool.query(
       `SELECT
-     r.status,
-     COUNT(*)::integer AS count
-   FROM "Request" r
-   JOIN "Customer" c ON c.customer_id = r.customer_id
-   JOIN "ServiceLocation" sl ON sl.location_id = r.location_id
-   ${whereClause}
-   GROUP BY r.status`,
-      values,
+         r.status,
+         COUNT(*)::integer AS count
+       FROM "Request" r
+       JOIN "Customer" c ON c.customer_id = r.customer_id
+       JOIN "ServiceLocation" sl ON sl.location_id = r.location_id
+       ${whereClause}
+       GROUP BY r.status`,
+      values
     );
 
     const statusCounts = {
@@ -685,16 +781,32 @@ export const getRequests = async (req, res) => {
       statusCounts[row.status] = row.count;
     });
 
+    // Pagination query parameters.
+    const asOfParamIndex = values.length + 1;
+    const limitParamIndex = values.length + 2;
+    const offsetParamIndex = values.length + 3;
+
+    // Retrieve matching requests.
     const result = await pool.query(
       `SELECT
          r.request_id,
          r.request_ref,
+         c.customer_id,
          c.name AS customer_name,
+         sl.location_id,
          sl.label AS location_label,
+         r.category,
          r.priority,
          r.assigned_staff_id,
          s.staff_ref AS assigned_technician,
+         r.sla_hours,
+         r.created_at,
          r.due_at,
+         r.resolved_at,
+         (
+           r.due_at < $${asOfParamIndex}
+           AND r.status NOT IN ('RESOLVED', 'CLOSED')
+         ) AS is_overdue,
          r.status,
          r.title
        FROM "Request" r
@@ -702,10 +814,10 @@ export const getRequests = async (req, res) => {
        JOIN "ServiceLocation" sl ON sl.location_id = r.location_id
        LEFT JOIN "Staff" s ON s.staff_id = r.assigned_staff_id
        ${whereClause}
-       ORDER BY r.created_at DESC
-       LIMIT $${values.length + 1}
-       OFFSET $${values.length + 2}`,
-      [...values, limitNumber, offset],
+       ORDER BY r.created_at DESC, r.request_id DESC
+       LIMIT $${limitParamIndex}
+       OFFSET $${offsetParamIndex}`,
+      [...values, asOf, limitNumber, offset]
     );
 
     return res.status(200).json({
@@ -729,16 +841,135 @@ export const getRequests = async (req, res) => {
   }
 };
 
-export const assignTechnician = async (req, res) => {
-  const { id } = req.params;
-  const { technician_id } = req.body;
+export const getRequestById = async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (!id) {
+    return res.status(400).json({
+      success: false,
+      message: "Request ID must be a positive integer",
+    });
+  }
 
-  if (!technician_id) {
+  try {
+    const asOf = req.app.locals.clock();
+    const result = await pool.query(
+      `SELECT
+         r.request_id,
+         r.request_ref,
+         r.client_request_id,
+         r.customer_id,
+         c.reference AS customer_reference,
+         c.name AS customer_name,
+         c.status AS customer_status,
+         r.location_id,
+         sl.label AS location_label,
+         sl.address AS location_address,
+         sl.contact_name AS location_contact_name,
+         sl.contact_phone AS location_contact_phone,
+         r.created_by_staff_id,
+         creator.staff_ref AS created_by_staff_ref,
+         r.assigned_staff_id,
+         assignee.staff_ref AS assigned_technician,
+         r.category,
+         r.title,
+         r.description,
+         r.priority,
+         r.status,
+         r.sla_hours,
+         r.created_at,
+         r.due_at,
+         r.resolved_at,
+         r.resolution_notes,
+         (r.due_at < $2 AND r.status NOT IN ('RESOLVED', 'CLOSED')) AS is_overdue
+       FROM "Request" r
+       JOIN "Customer" c ON c.customer_id = r.customer_id
+       JOIN "ServiceLocation" sl ON sl.location_id = r.location_id
+       JOIN "Staff" creator ON creator.staff_id = r.created_by_staff_id
+       LEFT JOIN "Staff" assignee ON assignee.staff_id = r.assigned_staff_id
+       WHERE r.request_id = $1`,
+      [id, asOf],
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Request not found",
+      });
+    }
+
+    const request = result.rows[0];
+    if (
+      req.user.role === "TECHNICIAN" &&
+      request.assigned_staff_id !== req.user.staffId
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not assigned to this request",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      request,
+    });
+  } catch (error) {
+    console.error("Get request by ID error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+export const getActiveTechnicians = async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+         s.staff_id,
+         s.staff_ref,
+         u.email
+       FROM "Staff" s
+       JOIN "User" u ON u.user_id = s.user_id
+       WHERE s.role = 'TECHNICIAN'
+         AND s.is_active = TRUE
+         AND u.is_active = TRUE
+       ORDER BY s.staff_ref ASC, s.staff_id ASC`,
+    );
+
+    return res.status(200).json({
+      success: true,
+      technicians: result.rows,
+    });
+  } catch (error) {
+    console.error("Get active technicians error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+export const assignTechnician = async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  const technicianId = parsePositiveInt(req.body?.technician_id);
+
+  if (!id) {
+    return res.status(400).json({
+      success: false,
+      message: "Request ID must be a positive integer",
+    });
+  }
+
+  if (!technicianId) {
     return res.status(400).json({
       success: false,
       message: "Technician ID is required",
     });
   }
+
+  const technician_id = technicianId;
 
   const client = await pool.connect();
 
@@ -860,7 +1091,14 @@ export const assignTechnician = async (req, res) => {
 };
 
 export const addTechnicianProgress = async (req, res) => {
-  const { id } = req.params;
+  const id = parsePositiveInt(req.params.id);
+  if (!id) {
+    return res.status(400).json({
+      success: false,
+      message: "Request ID must be a positive integer",
+    });
+  }
+
   const { progress_notes, work_minutes } = req.body;
 
   if (
@@ -959,7 +1197,13 @@ export const addTechnicianProgress = async (req, res) => {
 };
 
 export const getRequestHistory = async (req, res) => {
-  const { id } = req.params;
+  const id = parsePositiveInt(req.params.id);
+  if (!id) {
+    return res.status(400).json({
+      success: false,
+      message: "Request ID must be a positive integer",
+    });
+  }
 
   try {
     const requestResult = await pool.query(
@@ -973,6 +1217,16 @@ export const getRequestHistory = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "Request not found",
+      });
+    }
+
+    if (
+      req.user.role === "TECHNICIAN" &&
+      requestResult.rows[0].assigned_staff_id !== req.user.staffId
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not assigned to this request",
       });
     }
 
